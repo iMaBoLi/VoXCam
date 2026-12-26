@@ -543,9 +543,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     struct sockaddr_in addr = { 0 };
     addr.sin_family = AF_INET;
     addr.sin_port = htons(VM_PORT);
+    init_ui(inst);
     if (bind(s, (struct sockaddr *)&addr, sizeof addr)) {
-        MessageBoxW(NULL, L"UDP port 50005 is already in use by another program.",
-                    L"Voice", MB_ICONERROR);
+        show_error(L"UDP port 50005 is used by another program.");
         return 1;
     }
 
