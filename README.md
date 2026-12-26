@@ -58,5 +58,6 @@ Protocol: [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)
 
 ## Status
 
-- 1.2.1 has been checked by compiling and linking the Windows code, compiling the Android resources and Java code, and unit tests of the audio processing (noise, ambient removal, filters, limiter, jitter buffer, packets) and a run on computer-generated English speech with added noise.
-- Not yet run: neither app of 1.2.1 has been started, so the new screens, the output modes and the default-microphone switching are untested. Nothing has been tried on a real phone or real Windows.
+- Unit tests of the audio processing (noise, ambient removal, filters, limiter, jitter buffer, packets) and a run on computer-generated English speech with added noise pass.
+- `Voice.exe` 1.2.1 was run under Wine: the window, mode switching, a popup menu and a session with the phone's networking code. The Android screens were rendered with Robolectric.
+- Not yet tried on a real phone or real Windows; switching the default Windows microphone and playing through a real VB-CABLE are untested.

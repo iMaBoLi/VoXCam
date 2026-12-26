@@ -584,26 +584,31 @@ static int menu_at(LPARAM lp) {
     return -1;
 }
 
-static void menu_move(int to) {
+static void menu_move(HWND w, int to) {
     if (to >= 0 && menu.hover < 0) menu.glide = (float)menu_row_y(to);
+    if (to != menu.hover) InvalidateRect(w, NULL, FALSE);
     menu.hover = to;
 }
 
 static LRESULT CALLBACK menu_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
-    case WM_TIMER:
+    case WM_TIMER: {
+        /* stop repainting once everything is in place, so the window behind keeps moving */
+        float to = menu.hover >= 0 ? (float)menu_row_y(menu.hover) : menu.glide;
+        if (menu.age > 0.995f && fabsf(to - menu.glide) < 0.5f) return 0;
         menu.age += (1 - menu.age) * 0.16f;
-        if (menu.hover >= 0) menu.glide += (menu_row_y(menu.hover) - menu.glide) * 0.35f;
+        menu.glide += (to - menu.glide) * 0.35f;
         SetLayeredWindowAttributes(w, 0, (BYTE)(255 * (menu.age > 0.6f ? 1 : menu.age / 0.6f)), LWA_ALPHA);
         InvalidateRect(w, NULL, FALSE);
         return 0;
+    }
     case WM_PAINT:
         buffered_paint(w, paint_menu);
         return 0;
     case WM_ERASEBKGND:
         return 1;
     case WM_MOUSEMOVE:
-        menu_move(menu_at(lp));
+        menu_move(w, menu_at(lp));
         SetCursor(LoadCursor(NULL, menu.hover >= 0 ? IDC_HAND : IDC_ARROW));
         return 0;
     case WM_SETCURSOR:
@@ -625,7 +630,7 @@ static LRESULT CALLBACK menu_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                           : (i + (wp == VK_DOWN ? 1 : menu.count - 1)) % menu.count;
                 if (menu.items[i].id) break;
             }
-            menu_move(i);
+            menu_move(w, i);
         }
         return 0;
     case WM_ACTIVATE:
