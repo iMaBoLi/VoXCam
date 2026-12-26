@@ -19,11 +19,13 @@
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <functiondiscoverykeys_devpkey.h>
+#include <endpointvolume.h>
 #include <process.h>
 #include <math.h>
 #include <wchar.h>
 #include "jitter.h"
 #include "protocol.h"
+#include "dsp.h"
 
 #ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
 #define AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM 0x80000000
@@ -47,6 +49,8 @@ static volatile LONG audio_ok;
 static volatile LONG enabled = 1;       /* the power button */
 static volatile DWORD last_seen_tick;   /* last packet from the phone; 0 = none */
 static volatile LONG peak;
+static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
+static Dsp dsp;                         /* network thread only */
 static wchar_t phone_name[VM_NAME_MAX + 1];
 
 static int phone_connected(void) {
@@ -146,6 +150,43 @@ static void auto_select(void) {
         if (wcsstr(devices[i].name, L"CABLE Input")) { select_device(&devices[i]); return; }
 }
 
+static void full_volume(IMMDevice *d) {
+    IAudioEndpointVolume *v = NULL;
+    if (SUCCEEDED(IMMDevice_Activate(d, &IID_IAudioEndpointVolume, CLSCTX_ALL, NULL, (void **)&v))) {
+        IAudioEndpointVolume_SetMute(v, FALSE, NULL);
+        IAudioEndpointVolume_SetMasterVolumeLevelScalar(v, 1.0f, NULL);
+        IAudioEndpointVolume_Release(v);
+    }
+}
+
+/* Windows often leaves a virtual cable below 100 %. Only the cable is touched:
+   never the volume of real speakers. */
+static void cable_to_full_volume(void) {
+    IMMDeviceEnumerator *e = new_enumerator();
+    IMMDeviceCollection *list = NULL;
+    UINT n = 0;
+    if (!e) return;
+    if (SUCCEEDED(IMMDeviceEnumerator_EnumAudioEndpoints(e, eAll, DEVICE_STATE_ACTIVE, &list)))
+        IMMDeviceCollection_GetCount(list, &n);
+    for (UINT i = 0; i < n; i++) {
+        IMMDevice *d = NULL;
+        IPropertyStore *props = NULL;
+        PROPVARIANT name;
+        if (FAILED(IMMDeviceCollection_Item(list, i, &d))) continue;
+        PropVariantInit(&name);
+        if (SUCCEEDED(IMMDevice_OpenPropertyStore(d, STGM_READ, &props)) &&
+            SUCCEEDED(IPropertyStore_GetValue(props, &PKEY_Device_FriendlyName, &name)) &&
+            name.vt == VT_LPWSTR &&
+            (wcsstr(name.pwszVal, L"CABLE Input") || wcsstr(name.pwszVal, L"CABLE Output")))
+            full_volume(d);
+        PropVariantClear(&name);
+        if (props) IPropertyStore_Release(props);
+        IMMDevice_Release(d);
+    }
+    if (list) IMMDeviceCollection_Release(list);
+    IMMDeviceEnumerator_Release(e);
+}
+
 /* Plays the jitter buffer into one device until the selection changes or fails. */
 static void play(const wchar_t *id, LONG my_generation) {
     IMMDeviceEnumerator *e = new_enumerator();
@@ -167,6 +208,13 @@ static void play(const wchar_t *id, LONG my_generation) {
         SUCCEEDED(IAudioClient_GetBufferSize(client, &size)) &&
         SUCCEEDED(IAudioClient_GetService(client, &IID_IAudioRenderClient, (void **)&render)) &&
         SUCCEEDED(IAudioClient_Start(client))) {
+        ISimpleAudioVolume *volume = NULL;    /* our slider in the volume mixer */
+        if (SUCCEEDED(IAudioClient_GetService(client, &IID_ISimpleAudioVolume, (void **)&volume))) {
+            ISimpleAudioVolume_SetMute(volume, FALSE, NULL);
+            ISimpleAudioVolume_SetMasterVolume(volume, 1.0f, NULL);
+            ISimpleAudioVolume_Release(volume);
+        }
+        cable_to_full_volume();
         audio_ok = 1;
         while (generation == my_generation) {
             UINT32 padding = 0;
@@ -248,6 +296,7 @@ static unsigned __stdcall net_thread(void *arg) {
         if (!active) {                             /* a new session */
             owner = from;
             have_seq = 0;
+            dsp_reset(&dsp);
             EnterCriticalSection(&lock);
             jitter.count = jitter.head = jitter.playing = 0;
             phone_name[0] = 0;
@@ -273,6 +322,7 @@ static unsigned __stdcall net_thread(void *arg) {
         int16_t samples[VM_SAMPLES];
         int max = 0;
         memcpy(samples, p + VM_HEADER, sizeof samples);
+        dsp_process(&dsp, samples, noise_level, boost_level);
         for (int i = 0; i < VM_SAMPLES; i++) {
             int v = samples[i] < 0 ? -samples[i] : samples[i];
             if (v > max) max = v;

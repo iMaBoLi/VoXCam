@@ -32,7 +32,7 @@ Audio is not encrypted: use it only on networks you trust.
 
 ## Build
 
-- Windows: `windows/build.sh` (MinGW-w64). Unit tests: `gcc windows/test.c -o test && ./test`
+- Windows: `windows/build.sh` (MinGW-w64). Unit tests: `gcc windows/test.c -o test -lm && ./test`
 - Android: `android/build.sh` (no Gradle needed; variables are described in the file), or open `android/` in Android Studio.
 - Phone networking against a running `Voice.exe`: see `android/test/LinkTest.java`.
 - Icons of both apps: `tools/make_icons.py` (needs Pillow).
