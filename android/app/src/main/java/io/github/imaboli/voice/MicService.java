@@ -17,15 +17,17 @@ import android.os.PowerManager;
 import android.os.Process;
 import android.os.SystemClock;
 
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
 import java.net.InetAddress;
 
 /** Records the microphone and sends it to the computer, also with the screen off. */
 public class MicService extends Service {
-    /** Read by the activity: a string resource id. */
-    static volatile int status = R.string.idle;
-    static volatile boolean running;
+    private static final String STOP = "stop";
+
+    // Read by the activity.
+    static volatile boolean running, failed;
+    static volatile Link.State state = Link.State.SEARCHING;
+    static volatile String computer;
+    static volatile float level;
 
     private Thread thread;
     private volatile boolean stop;
@@ -39,10 +41,19 @@ public class MicService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && STOP.equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (intent == null || thread != null) return START_NOT_STICKY;
-        String host = intent.getStringExtra("host");
+        String wanted = intent.getStringExtra("computer");
+        String address = intent.getStringExtra("address");
+        boolean fixed = intent.getBooleanExtra("fixed", false);
         boolean clean = intent.getBooleanExtra("clean", true);
 
+        state = Link.State.SEARCHING;
+        computer = wanted;
+        failed = false;
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
         } else {
@@ -59,8 +70,7 @@ public class MicService extends Service {
         wifiLock.acquire();
 
         running = true;
-        status = R.string.waiting;
-        thread = new Thread(() -> stream(host, clean));
+        thread = new Thread(() -> stream(wanted, address, fixed, clean));
         thread.start();
         return START_NOT_STICKY;
     }
@@ -76,20 +86,32 @@ public class MicService extends Service {
         }
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        return b.setSmallIcon(R.drawable.ic_mic)
-                .setContentTitle("Voice")
+        PendingIntent quit = PendingIntent.getService(this, 1,
+                new Intent(this, MicService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        String name = computer;
+        return b.setSmallIcon(R.drawable.ic_notification)
+                .setColor(getColor(R.color.violet))
+                .setContentTitle("Voice — " + getString(Ui.title(state)))
+                .setContentText(name != null ? name : getString(Ui.detail(state)))
                 .setContentIntent(open)
+                .addAction(new Notification.Action.Builder(null, getString(R.string.stop), quit).build())
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
     }
 
     @SuppressWarnings("MissingPermission") // the activity asks before starting us
-    private void stream(String host, boolean clean) {
+    private void stream(String wanted, String address, boolean fixed, boolean clean) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
         AudioRecord record = null;
-        boolean failed = false;
-        try (DatagramSocket socket = new DatagramSocket()) {
-            InetAddress address = InetAddress.getByName(host);
+        InetAddress initial = null;
+        try {
+            if (address != null) initial = InetAddress.getByName(address);
+        } catch (Exception e) {
+            if (fixed) failed = true;
+        }
+        try (Link link = new Link(Build.MODEL, wanted, initial, fixed)) {
+            if (failed) throw new IllegalArgumentException("bad address");
             int min = AudioRecord.getMinBufferSize(Protocol.RATE,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
             record = new AudioRecord(
@@ -103,48 +125,37 @@ public class MicService extends Service {
             }
 
             byte[] out = new byte[Protocol.HEADER + Protocol.SAMPLES * 2];
-            DatagramPacket packet = new DatagramPacket(out, out.length, address, Protocol.PORT);
-            byte[] in = new byte[64];
-            DatagramPacket reply = new DatagramPacket(in, in.length);
-            socket.setSoTimeout(1);
-            long lastAck = 0;
-
-            for (int seq = 0; !stop; seq++) {
+            while (!stop) {
                 // PCM bytes are little-endian on every Android ABI, as the protocol wants.
                 for (int got = 0; got < Protocol.SAMPLES * 2; ) {
                     int n = record.read(out, Protocol.HEADER + got, Protocol.SAMPLES * 2 - got);
                     if (n <= 0) throw new IllegalStateException("read failed: " + n);
                     got += n;
                 }
-                Protocol.header(out, Protocol.AUDIO, seq);
-                try {
-                    socket.send(packet);
-                } catch (java.io.IOException e) {
-                    // Network briefly unavailable: keep going, it may come back.
+                long now = SystemClock.elapsedRealtime();
+                link.tick(now);
+                link.audio(out, now);
+
+                Link.State next = link.state(now);
+                int peak = 0;
+                for (int i = Protocol.HEADER; next == Link.State.LIVE && i < out.length; i += 2) {
+                    peak = Math.max(peak, Math.abs((short) ((out[i] & 255) | out[i + 1] << 8)));
                 }
-                if (seq % 50 == 25) {
-                    try {
-                        reply.setLength(in.length);
-                        socket.receive(reply);
-                        if (Protocol.is(in, reply.getLength(), Protocol.ACK)) {
-                            lastAck = SystemClock.elapsedRealtime();
-                        }
-                    } catch (java.io.IOException e) {
-                        // nothing yet
-                    }
-                    status = lastAck != 0 && SystemClock.elapsedRealtime() - lastAck < 2000
-                            ? R.string.connected : R.string.waiting;
+                level = (float) Math.sqrt(peak / 32768f);
+                String name = link.computer();
+                if (next != state || (name != null && !name.equals(computer))) {
+                    state = next;
+                    computer = name;
+                    getSystemService(NotificationManager.class).notify(1, notification());
                 }
             }
         } catch (Exception e) {
             failed = true;
         } finally {
             if (record != null) record.release();
+            level = 0;
         }
-        if (failed) {
-            status = R.string.failed;
-            stopSelf();
-        }
+        if (failed) stopSelf();
     }
 
     @Override
@@ -158,7 +169,8 @@ public class MicService extends Service {
         }
         if (wakeLock != null) wakeLock.release();
         if (wifiLock != null) wifiLock.release();
-        if (status != R.string.failed) status = R.string.idle;
+        // a late notify() from the thread must not outlive the service
+        getSystemService(NotificationManager.class).cancel(1);
         running = false;
     }
 }

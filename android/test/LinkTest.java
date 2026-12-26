@@ -1,0 +1,41 @@
+package io.github.imaboli.voice;
+
+import java.util.List;
+
+/**
+ * Runs the phone's networking against a running Voice.exe on the same network:
+ *   javac -d /tmp/t app/src/main/java/io/github/imaboli/voice/{Protocol,Link}.java test/LinkTest.java
+ *   java -cp /tmp/t io.github.imaboli.voice.LinkTest [seconds]
+ * Prints each state change and sends a 500 Hz tone while live.
+ */
+public class LinkTest {
+    public static void main(String[] args) throws Exception {
+        List<Link.Computer> found = Link.discover(null);
+        for (Link.Computer c : found) System.out.println("found " + c.name + " at " + c.address.getHostAddress());
+        if (found.isEmpty()) System.exit(1);
+
+        byte[] packet = new byte[Protocol.HEADER + Protocol.SAMPLES * 2];
+        for (int i = 0; i < Protocol.SAMPLES; i++) {
+            int v = (int) (12000 * Math.sin(2 * Math.PI * 500 * i / Protocol.RATE));
+            packet[Protocol.HEADER + 2 * i] = (byte) v;
+            packet[Protocol.HEADER + 2 * i + 1] = (byte) (v >> 8);
+        }
+        long seconds = args.length > 0 ? Long.parseLong(args[0]) : 3;
+        // no address given: the session has to find the computer by itself
+        try (Link link = new Link("Test phone", found.get(0).name, null, false)) {
+            Link.State last = null;
+            long start = System.currentTimeMillis(), next = start;
+            while (System.currentTimeMillis() - start < seconds * 1000) {
+                long now = System.currentTimeMillis();
+                link.tick(now);
+                link.audio(packet, now);
+                if (link.state(now) != last) {
+                    last = link.state(now);
+                    System.out.println((now - start) + " ms " + last);
+                }
+                next += 10;
+                Thread.sleep(Math.max(0, next - System.currentTimeMillis()));
+            }
+        }
+    }
+}

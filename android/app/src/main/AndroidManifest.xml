@@ -9,11 +9,11 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@drawable/ic_mic"
+        android:icon="@mipmap/ic_launcher"
         android:label="Voice"
-        android:supportsRtl="true"
-        android:theme="@android:style/Theme.DeviceDefault">
-        <activity android:name=".MainActivity" android:exported="true">
+        android:supportsRtl="false"
+        android:theme="@style/AppTheme">
+        <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="stateHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

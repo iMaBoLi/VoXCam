@@ -1,23 +1,28 @@
 package io.github.imaboli.voice;
 
+import java.nio.charset.Charset;
+
 /** See protocol/PROTOCOL.md */
 final class Protocol {
     static final int PORT = 50005;
+    static final int VERSION = 2;
     static final int HEADER = 6;
     static final int RATE = 48000;
     static final int SAMPLES = 480;
-    static final int AUDIO = 1, DISCOVER = 2, OFFER = 3, ACK = 4;
+    static final int AUDIO = 1, DISCOVER = 2, OFFER = 3, HELLO = 4, STATUS = 5, BYE = 6;
+    static final int ON = 1, READY = 2, BUSY = 4;
+    static final Charset UTF8 = Charset.forName("UTF-8");
 
     static void header(byte[] p, int type, int seq) {
         p[0] = 'V';
         p[1] = 'M';
-        p[2] = 1;
+        p[2] = VERSION;
         p[3] = (byte) type;
         p[4] = (byte) seq;
         p[5] = (byte) (seq >> 8);
     }
 
     static boolean is(byte[] p, int length, int type) {
-        return length >= HEADER && p[0] == 'V' && p[1] == 'M' && p[2] == 1 && p[3] == type;
+        return length >= HEADER && p[0] == 'V' && p[1] == 'M' && p[2] == VERSION && p[3] == type;
     }
 }

@@ -1,17 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ip_hint">آدرس IP کامپیوتر</string>
-    <string name="find">پیدا کردن کامپیوتر</string>
-    <string name="noise">کاهش نویز و اکو</string>
-    <string name="start">شروع</string>
-    <string name="stop">توقف</string>
-    <string name="idle">متوقف</string>
-    <string name="searching">در حال جستجو…</string>
-    <string name="not_found">کامپیوتر پیدا نشد. برنامهٔ ویندوز باز است؟</string>
-    <string name="found">کامپیوتر پیدا شد</string>
-    <string name="waiting">در حال ارسال؛ پاسخی از کامپیوتر نیامده…</string>
-    <string name="connected">متصل</string>
-    <string name="failed">خطا در میکروفون یا شبکه</string>
-    <string name="need_ip">اول آدرس کامپیوتر را وارد کنید</string>
-    <string name="need_mic">برای کار برنامه اجازهٔ میکروفون لازم است</string>
+    <string name="subtitle">Your phone is your microphone</string>
+    <string name="power">Turn the microphone on or off</string>
+    <string name="computer">COMPUTER</string>
+    <string name="noise">Noise suppression</string>
+    <string name="noise_hint">Reduces background noise and echo</string>
+    <string name="searching">Searching…</string>
+    <string name="not_found">Not found — tap for options</string>
+    <string name="automatic">Find automatically</string>
+    <string name="search_again">Search again</string>
+    <string name="enter_ip">Enter IP address…</string>
+    <string name="ip_hint">192.168.1.10</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="stop">Stop</string>
+    <string name="need_mic">Voice needs microphone permission to work</string>
+
+    <string name="off_title">Off</string>
+    <string name="off_detail">Tap the button to turn on</string>
+    <string name="searching_title">Searching</string>
+    <string name="searching_detail">Open Voice on your computer, on the same network</string>
+    <string name="connecting_title">Connecting</string>
+    <string name="connecting_detail">Waiting for the computer to answer</string>
+    <string name="live_title">Live</string>
+    <string name="live_detail">Your microphone is on the computer</string>
+    <string name="paused_title">Paused</string>
+    <string name="paused_detail">Switched off on the computer. No audio is sent.</string>
+    <string name="no_output_title">Check the computer</string>
+    <string name="no_output_detail">Choose an output device in Voice on your computer</string>
+    <string name="busy_title">Busy</string>
+    <string name="busy_detail">The computer is in use by another phone</string>
+    <string name="error_title">Error</string>
+    <string name="error_detail">Microphone or network unavailable</string>
 </resources>

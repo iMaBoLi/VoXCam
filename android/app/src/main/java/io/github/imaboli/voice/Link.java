@@ -1,0 +1,226 @@
+package io.github.imaboli.voice;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InterfaceAddress;
+import java.net.NetworkInterface;
+import java.net.SocketException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * The phone's side of the protocol: finding computers and keeping one session.
+ * Plain Java so it can be tested on a computer. Use from one background thread.
+ */
+final class Link implements Closeable {
+    enum State { SEARCHING, CONNECTING, LIVE, PAUSED, NO_OUTPUT, BUSY }
+
+    static final class Computer {
+        final String name;
+        final InetAddress address;
+
+        Computer(String name, InetAddress address) {
+            this.name = name;
+            this.address = address;
+        }
+    }
+
+    private final DatagramSocket socket;
+    private final byte[] hello;
+    private final boolean fixed;
+    private final byte[] in = new byte[512];
+    private String computer;
+    private InetAddress target;
+    private int flags, seq;
+    private long lastHello, lastSearch, lastStatus;
+
+    /**
+     * @param wanted  name of the computer to look for, or null for any
+     * @param address where it was last seen, or null
+     * @param fixed   the user typed the address: never switch to another one
+     */
+    Link(String phone, String wanted, InetAddress address, boolean fixed) throws SocketException {
+        byte[] name = phone.getBytes(Protocol.UTF8);
+        hello = new byte[Protocol.HEADER + Math.min(name.length, 63)];
+        Protocol.header(hello, Protocol.HELLO, 0);
+        System.arraycopy(name, 0, hello, Protocol.HEADER, hello.length - Protocol.HEADER);
+        computer = wanted;
+        target = address;
+        this.fixed = fixed;
+        socket = new DatagramSocket();
+        socket.setBroadcast(true);
+        socket.setSoTimeout(1);
+    }
+
+    /** Sends what is due and reads replies. Call about every 10 ms. */
+    void tick(long now) {
+        if (target != null && now - lastHello >= 500) {
+            lastHello = now;
+            send(hello, target);
+        }
+        // Nothing heard: the computer is not running yet, or its address changed.
+        boolean lost = lastStatus == 0 || now - lastStatus > 3000;
+        if (!fixed && lost && now - lastSearch >= 1500) {
+            lastSearch = now;
+            byte[] ask = discoverPacket();
+            for (InetAddress a : broadcasts()) send(ask, a);
+        }
+        for (int i = 0; i < 4; i++) {
+            DatagramPacket p = new DatagramPacket(in, in.length);
+            try {
+                socket.receive(p);
+            } catch (IOException e) {
+                return;
+            }
+            int n = p.getLength();
+            boolean status = Protocol.is(in, n, Protocol.STATUS);
+            if (!(status || Protocol.is(in, n, Protocol.OFFER)) || n <= Protocol.HEADER) continue;
+            String name = name(in, n);
+            if (status && p.getAddress().equals(target)) {
+                flags = in[Protocol.HEADER];
+                computer = name;
+                lastStatus = now;
+            } else if (!status && !fixed && lost && (computer == null || computer.equals(name))) {
+                target = p.getAddress();
+                lastHello = 0;
+            }
+        }
+    }
+
+    State state(long now) {
+        if (target == null) return State.SEARCHING;
+        if (lastStatus == 0 || now - lastStatus > 2000) return State.CONNECTING;
+        if ((flags & Protocol.BUSY) != 0) return State.BUSY;
+        if ((flags & Protocol.ON) == 0) return State.PAUSED;
+        if ((flags & Protocol.READY) == 0) return State.NO_OUTPUT;
+        return State.LIVE;
+    }
+
+    String computer() {
+        return computer;
+    }
+
+    /** @param packet HEADER bytes of room followed by 480 samples. Sent only while live. */
+    void audio(byte[] packet, long now) {
+        if (state(now) != State.LIVE) return;
+        Protocol.header(packet, Protocol.AUDIO, seq++);
+        send(packet, target);
+    }
+
+    @Override
+    public void close() {
+        if (target != null) {
+            byte[] bye = new byte[Protocol.HEADER];
+            Protocol.header(bye, Protocol.BYE, 0);
+            send(bye, target);
+        }
+        socket.close();
+    }
+
+    private void send(byte[] data, InetAddress to) {
+        try {
+            socket.send(new DatagramPacket(data, data.length, to, Protocol.PORT));
+        } catch (IOException ignored) {
+            // network briefly unavailable, or an interface that can't broadcast
+        }
+    }
+
+    /**
+     * Returns the computers that answer, empty if none. Blocks for up to about 2 seconds.
+     * Broadcasts first; if nobody answers (some routers block that), asks every address
+     * of the local subnet.
+     */
+    static List<Computer> discover(InetAddress last) {
+        List<Computer> found = new ArrayList<>();
+        try (DatagramSocket socket = new DatagramSocket()) {
+            socket.setBroadcast(true);
+            byte[] ask = discoverPacket();
+            byte[] in = new byte[512];
+            for (int round = 0; round < 3 && found.isEmpty(); round++) {
+                List<InetAddress> targets = broadcasts();
+                if (last != null) targets.add(last);
+                if (round > 0) targets.addAll(subnet());
+                for (InetAddress a : targets) {
+                    try {
+                        socket.send(new DatagramPacket(ask, ask.length, a, Protocol.PORT));
+                    } catch (IOException ignored) {
+                    }
+                }
+                long end = System.nanoTime() + 600_000_000L;
+                for (long left = 600; left > 0; left = (end - System.nanoTime()) / 1_000_000) {
+                    socket.setSoTimeout((int) left);
+                    DatagramPacket p = new DatagramPacket(in, in.length);
+                    try {
+                        socket.receive(p);
+                    } catch (IOException e) {
+                        break;
+                    }
+                    if (!Protocol.is(in, p.getLength(), Protocol.OFFER) || p.getLength() <= Protocol.HEADER) continue;
+                    String name = name(in, p.getLength());
+                    boolean known = false; // one computer may answer on Wi-Fi and on USB
+                    for (Computer c : found) known |= c.name.equals(name);
+                    if (!known) found.add(new Computer(name, p.getAddress()));
+                }
+            }
+        } catch (IOException ignored) {
+        }
+        return found;
+    }
+
+    private static String name(byte[] p, int length) {
+        return new String(p, Protocol.HEADER + 1, length - Protocol.HEADER - 1, Protocol.UTF8);
+    }
+
+    private static byte[] discoverPacket() {
+        byte[] ask = new byte[Protocol.HEADER];
+        Protocol.header(ask, Protocol.DISCOVER, 0);
+        return ask;
+    }
+
+    private static List<InterfaceAddress> interfaces() {
+        List<InterfaceAddress> out = new ArrayList<>();
+        try {
+            for (NetworkInterface n : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                if (n.isUp() && !n.isLoopback()) out.addAll(n.getInterfaceAddresses());
+            }
+        } catch (SocketException ignored) {
+        }
+        return out;
+    }
+
+    /** Wi-Fi, hotspot and USB tethering each have their own broadcast address. */
+    private static List<InetAddress> broadcasts() {
+        List<InetAddress> out = new ArrayList<>();
+        try {
+            out.add(InetAddress.getByName("255.255.255.255"));
+        } catch (IOException ignored) {
+        }
+        for (InterfaceAddress a : interfaces()) {
+            if (a.getBroadcast() != null) out.add(a.getBroadcast());
+        }
+        return out;
+    }
+
+    /** The /24 around each private address (never on mobile data's public or CGNAT ranges). */
+    private static List<InetAddress> subnet() {
+        List<InetAddress> out = new ArrayList<>();
+        for (InterfaceAddress a : interfaces()) {
+            InetAddress own = a.getAddress();
+            if (!(own instanceof Inet4Address) || !own.isSiteLocalAddress() || a.getBroadcast() == null) continue;
+            byte[] ip = own.getAddress();
+            for (int i = 1; i < 255; i++) {
+                ip[3] = (byte) i;
+                try {
+                    out.add(InetAddress.getByAddress(ip));
+                } catch (IOException ignored) {
+                }
+            }
+        }
+        return out;
+    }
+}
