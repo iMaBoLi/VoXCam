@@ -1,0 +1,25 @@
+/* See ../protocol/PROTOCOL.md */
+#ifndef PROTOCOL_H
+#define PROTOCOL_H
+#include <stdint.h>
+
+#define VM_PORT    50005
+#define VM_HEADER  6
+#define VM_SAMPLES 480
+#define VM_AUDIO_SIZE (VM_HEADER + VM_SAMPLES * 2)
+enum { VM_AUDIO = 1, VM_DISCOVER = 2, VM_OFFER = 3, VM_ACK = 4 };
+
+/* Returns the packet type, or 0 if the packet is not valid. */
+static int vm_parse(const uint8_t *p, int len, uint16_t *seq) {
+    if (len < VM_HEADER || p[0] != 'V' || p[1] != 'M' || p[2] != 1) return 0;
+    if (p[3] == VM_AUDIO && len != VM_AUDIO_SIZE) return 0;
+    *seq = (uint16_t)(p[4] | p[5] << 8);
+    return p[3];
+}
+
+/* False for duplicated or slightly late packets. */
+static int vm_seq_is_new(uint16_t seq, uint16_t last) {
+    uint16_t back = (uint16_t)(last - seq);
+    return back > 100;
+}
+#endif

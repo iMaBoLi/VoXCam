@@ -4,6 +4,6 @@
 
 ## وضعیت
 - [x] پروتکل (`protocol/PROTOCOL.md`)
-- [ ] برنامهٔ ویندوز (`windows/`)
+- [x] برنامهٔ ویندوز (`windows/`)
 - [ ] برنامهٔ اندروید (`android/`)
 - [ ] ساخت خودکار (GitHub Actions) و راهنما
