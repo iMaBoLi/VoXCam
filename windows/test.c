@@ -38,7 +38,7 @@ static void test_dsp(void) {
             double v = vowel((f * 480 + i) / 48000.0);
             pcm[i] = (int16_t)((talking ? v : 0) + noise(600));
         }
-        dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST);
+        dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST, 0);
         for (int i = 0; i < 480; i++) {
             if (f >= 300 && talking && abs(pcm[i]) > loudest) loudest = abs(pcm[i]);
             if (f >= 300 && f % 80 >= 75) { gap_energy += (double)pcm[i] * pcm[i]; gap_samples++; }
@@ -49,6 +49,33 @@ static void test_dsp(void) {
     fflush(stdout);
     assert(sqrt(gap_energy / gap_samples) < 10);
     assert(loudest > 20000);
+}
+
+/* A nearby voice, then the same voice much further away: ambient removal drops it. */
+static void test_ambient(void) {
+    static Dsp d;
+    dsp_reset(&d);
+    double near = 0, far = 0;
+    for (int f = 0; f < 600; f++) {
+        int16_t pcm[480];
+        int talking = f % 80 < 40;
+        double volume = f < 320 ? 1 : 0.05;
+        for (int i = 0; i < 480; i++) {
+            double v = vowel((f * 480 + i) / 48000.0);
+            pcm[i] = (int16_t)((talking ? v * volume : 0) + noise(20));
+        }
+        dsp_process(&d, pcm, DSP_NORMAL, DSP_LOUDEST, 1);
+        for (int i = 0; i < 480; i++) {
+            double e = (double)pcm[i] * pcm[i];
+            assert(abs(pcm[i]) <= 32000);
+            if (f >= 160 && f < 320) near += e;
+            if (f >= 400) far += e;
+        }
+    }
+    printf("ambient removal: near rms %.0f, distant rms %.0f\n",
+           sqrt(near / (160 * 480)), sqrt(far / (200 * 480)));
+    fflush(stdout);
+    assert(sqrt(far / (200 * 480)) < sqrt(near / (160 * 480)) / 20);
 }
 
 int main(void) {
@@ -80,6 +107,7 @@ int main(void) {
     assert(!vm_seq_is_new(5, 5) && !vm_seq_is_new(4, 5));
     assert(vm_seq_is_new(0, 30000));                 /* sender restarted */
     test_dsp();
+    test_ambient();
     puts("ok");
     return 0;
 }

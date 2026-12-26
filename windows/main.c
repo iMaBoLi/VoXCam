@@ -361,7 +361,7 @@ static unsigned __stdcall net_thread(void *arg) {
         int16_t samples[VM_SAMPLES];
         int max = 0;
         memcpy(samples, p + VM_HEADER, sizeof samples);
-        dsp_process(&dsp, samples, noise_level, boost_level);
+        dsp_process(&dsp, samples, noise_level, boost_level, 0);
         for (int i = 0; i < VM_SAMPLES; i++) {
             int v = samples[i] < 0 ? -samples[i] : samples[i];
             if (v > max) max = v;

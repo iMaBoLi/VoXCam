@@ -7,7 +7,7 @@ Use your Android phone as a microphone for your Windows PC. Two small apps with 
 ## Features
 
 - AI noise removal (Off / Normal / Max) with RNNoise: fans, hiss, traffic and keyboard are filtered out, pauses are silent.
-- Voice boost (Normal / Loud / Max) with automatic gain and a limiter.
+- Voice boost (Normal / Loud / Max): automatic gain, compressor, presence boost and a look-ahead limiter; as loud as possible without clipping.
 - Mute from the phone screen, its notification, the PC window, the tray or `Ctrl+Alt+M`.
 - All of these stay in sync between the two apps.
 - Automatic discovery of the computer, live waveform, session timer, weak network warning.
