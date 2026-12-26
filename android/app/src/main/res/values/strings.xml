@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="noise">NOISE REMOVAL</string>
+    <string name="noise">NOISE REMOVAL  ·  AI</string>
+    <string name="mode">COMPUTER OUTPUT</string>
+    <string name="mode_mic">Voice &amp; calls</string>
+    <string name="mode_speakers">Speakers</string>
+    <string name="mode_both">Both</string>
+    <string name="ambient">Remove ambient sound</string>
+    <string name="ambient_hint">Only the voice close to the phone</string>
+    <string name="filter">VOICE FILTER</string>
+    <string name="natural">Natural</string>
+    <string name="deep">Deep</string>
+    <string name="thin">Thin</string>
+    <string name="chipmunk">Chipmunk</string>
+    <string name="monster">Monster</string>
+    <string name="robot">Robot</string>
+    <string name="radio">Radio</string>
+    <string name="echo">Echo</string>
     <string name="boost">VOICE BOOST</string>
     <string name="off">Off</string>
     <string name="normal">Normal</string>

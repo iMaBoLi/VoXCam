@@ -2,13 +2,10 @@ package io.github.imaboli.voice;
 
 import android.Manifest;
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.res.ColorStateList;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -17,11 +14,10 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
-import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -37,12 +33,15 @@ public class MainActivity extends Activity {
     private PowerButton power;
     private LevelMeter meter;
     private TextView title, detail, computer, chip, mute;
-    private Segments noise, boost;
-    private LinearLayout noiseCard, boostCard;
+    private Segments mode, noise, boost, filter;
+    private Toggle ambient;
+    private Backdrop backdrop;
+    private LinearLayout modeCard, noiseCard, boostCard, filterCard;
     private int shownChip, shownMute = -1;
 
     private List<Link.Computer> found = Collections.emptyList();
     private boolean visible, searching, searched;
+    private final long settled = SystemClock.elapsedRealtime() + 1200;
     private long nextSearch;
 
     private final Runnable frame = new Runnable() {
@@ -105,14 +104,34 @@ public class MainActivity extends Activity {
         mute.setOnClickListener(v -> send(Protocol.KEY_MUTE, MicService.muted ? 0 : 1));
         add(page, mute, 8);
 
-        noise = new Segments(this, i -> send(Protocol.KEY_NOISE, i),
-                R.string.off, R.string.normal, R.string.max);
+        mode = new Segments(this, 3, 74, i -> send(Protocol.KEY_MODE, i),
+                getString(R.string.mode_mic), getString(R.string.mode_speakers), getString(R.string.mode_both));
+        int[] icons = {R.drawable.ic_mode_mic, R.drawable.ic_mode_speakers, R.drawable.ic_mode_both};
+        for (int i = 0; i < icons.length; i++) {
+            mode.item(i).setCompoundDrawablesWithIntrinsicBounds(0, icons[i], 0, 0);
+            mode.item(i).setPadding(0, dp(12), 0, dp(8));
+            mode.item(i).getCompoundDrawables()[1].mutate().setTint(getColor(R.color.muted));
+        }
+        modeCard = section(R.string.mode, mode);
+        add(page, modeCard, 12);
+        noise = new Segments(this, 3, 40, i -> send(Protocol.KEY_NOISE, i),
+                getString(R.string.off), getString(R.string.normal), getString(R.string.max));
         noiseCard = section(R.string.noise, noise);
         add(page, noiseCard, 12);
-        boost = new Segments(this, i -> send(Protocol.KEY_BOOST, i),
-                R.string.normal, R.string.loud, R.string.max);
+        ambient = new Toggle(this, R.string.ambient, R.string.ambient_hint);
+        ambient.setOnClickListener(v -> send(Protocol.KEY_AMBIENT, ambient.isChecked() ? 0 : 1));
+        add(page, ambient, 12);
+        boost = new Segments(this, 3, 40, i -> send(Protocol.KEY_BOOST, i),
+                getString(R.string.normal), getString(R.string.loud), getString(R.string.max));
         boostCard = section(R.string.boost, boost);
         add(page, boostCard, 12);
+        int[] filterNames = {R.string.natural, R.string.deep, R.string.thin, R.string.chipmunk,
+                R.string.monster, R.string.robot, R.string.radio, R.string.echo};
+        CharSequence[] filters = new CharSequence[filterNames.length];
+        for (int i = 0; i < filterNames.length; i++) filters[i] = getString(filterNames[i]);
+        filter = new Segments(this, 4, 40, i -> send(Protocol.KEY_FILTER, i), filters);
+        filterCard = section(R.string.filter, filter);
+        add(page, filterCard, 12);
 
         LinearLayout computerCard = card();
         add(computerCard, label(getString(R.string.computer), 11, R.color.muted, true), 0);
@@ -121,27 +140,30 @@ public class MainActivity extends Activity {
         computer.setEllipsize(TextUtils.TruncateAt.END);
         add(computerCard, computer, 4);
         computerCard.setOnClickListener(v -> chooseComputer());
+        computerCard.setBackground(Fx.ripple(this, Fx.glass(this, 18), 18));
+        Fx.bouncy(computerCard);
         add(page, computerCard, 12);
 
-        LinearLayout autoCard = card();
-        Switch auto = new Switch(this);
-        auto.setText(R.string.auto_start);
-        auto.setTextSize(15);
-        auto.setTextColor(getColor(R.color.text));
-        int[][] states = {{android.R.attr.state_checked}, {}};
-        auto.setThumbTintList(new ColorStateList(states, new int[]{getColor(R.color.cyan), getColor(R.color.muted)}));
-        auto.setTrackTintList(new ColorStateList(states, new int[]{getColor(R.color.violet), getColor(R.color.track_off)}));
-        auto.setChecked(prefs.getBoolean("autostart", false));
-        auto.setOnCheckedChangeListener((v, checked) -> prefs.edit().putBoolean("autostart", checked).apply());
-        add(autoCard, auto, 0);
-        add(page, autoCard, 12);
+        Toggle auto = new Toggle(this, R.string.auto_start, 0);
+        auto.setChecked(prefs.getBoolean("autostart", false), false);
+        auto.setOnClickListener(v -> {
+            auto.setChecked(!auto.isChecked(), true);
+            prefs.edit().putBoolean("autostart", auto.isChecked()).apply();
+        });
+        add(page, auto, 12);
+        Fx.bouncy(mute);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{getColor(R.color.bg_top), getColor(R.color.bg)}));
         scroll.addView(page);
-        setContentView(scroll);
+        backdrop = new Backdrop(this);
+        FrameLayout root = new FrameLayout(this);
+        root.addView(backdrop);
+        root.addView(scroll);
+        setContentView(root);
+        if (saved == null) {
+            for (int i = 0; i < page.getChildCount(); i++) Fx.appear(page.getChildAt(i), i);
+        }
 
         if (saved == null && prefs.getBoolean("autostart", false) && !MicService.running) {
             handler.post(this::toggle);
@@ -168,15 +190,8 @@ public class MainActivity extends Activity {
         if (MicService.running) MicService.commands.add(new int[]{key, value});
     }
 
-    private GradientDrawable pill(int color, int radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
-        return shape;
-    }
-
     private int dp(float v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+        return Fx.dp(this, v);
     }
 
     private TextView label(String text, float size, int color, boolean bold) {
@@ -192,9 +207,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        GradientDrawable shape = pill(0x0DFFFFFF, 18);
-        shape.setStroke(dp(1), 0x16FFFFFF);
-        card.setBackground(shape);
+        card.setBackground(Fx.glass(this, 18));
         return card;
     }
 
@@ -220,6 +233,7 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        backdrop.step();
         boolean on = MicService.running;
         Link.State state = MicService.state;
         boolean live = on && state == Link.State.LIVE;
@@ -237,20 +251,30 @@ public class MainActivity extends Activity {
                     : muted ? R.color.red : R.color.green);
             chip.setText(getString(badge));
             chip.setTextColor(tone);
-            chip.setBackground(pill(tone & 0x00FFFFFF | 0x22000000, 20));
+            chip.setBackground(Fx.pill(this, tone & 0x00FFFFFF | 0x22000000, 20));
+            chip.setScaleX(1.25f);
+            chip.setScaleY(1.25f);
+            chip.animate().scaleX(1).scaleY(1).setDuration(350).start();
         }
         int muteLook = muted ? 1 : 0;
         if (muteLook != shownMute) {
             shownMute = muteLook;
             mute.setText(muted ? R.string.unmute : R.string.mute);
             mute.setTextColor(muted ? 0xFF2A0A0A : getColor(R.color.text));
-            GradientDrawable shape = pill(muted ? getColor(R.color.red) : 0x0DFFFFFF, 26);
-            if (!muted) shape.setStroke(dp(1), 0x16FFFFFF);
-            mute.setBackground(shape);
+            mute.setBackground(Fx.ripple(this, muted
+                    ? Fx.pill(this, getColor(R.color.red), 26) : Fx.glass(this, 26), 26));
         }
         noise.select(connected ? MicService.noise : -1);
         boost.select(connected ? MicService.boost : -1);
-        for (View v : new View[]{mute, noiseCard, boostCard}) v.setAlpha(connected ? 1 : 0.45f);
+        mode.select(connected ? MicService.mode : -1);
+        filter.select(connected ? MicService.filter : -1);
+        ambient.setChecked(connected && MicService.ambient != 0, true);
+        // not while they are still fading in
+        if (SystemClock.elapsedRealtime() > settled) {
+            for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard}) {
+                v.setAlpha(connected ? 1 : 0.45f);
+            }
+        }
 
         int heading, text, color;
         if (on) {
@@ -342,37 +366,26 @@ public class MainActivity extends Activity {
 
     private void chooseComputer() {
         if (MicService.running) return;
-        List<String> items = new ArrayList<>();
-        List<Link.Computer> list = found;
-        for (Link.Computer c : list) items.add(c.name + "  ·  " + c.address.getHostAddress());
-        items.add(getString(prefs.getBoolean("fixed", false) ? R.string.automatic : R.string.search_again));
-        items.add(getString(R.string.enter_ip));
-        new AlertDialog.Builder(this)
-                .setItems(items.toArray(new String[0]), (dialog, i) -> {
-                    if (i < list.size()) {
-                        remember(list.get(i));
-                    } else if (i == list.size()) {
-                        prefs.edit().putBoolean("fixed", false).apply();
-                        found = Collections.emptyList();
-                        searched = false;
-                        nextSearch = 0;
-                    } else {
-                        enterAddress();
-                    }
-                })
-                .show();
+        boolean fixed = prefs.getBoolean("fixed", false);
+        Sheet sheet = new Sheet(this, R.string.computer);
+        for (Link.Computer c : found) {
+            boolean chosen = c.address.getHostAddress().equals(prefs.getString("address", null));
+            sheet.item(c.name + "  ·  " + c.address.getHostAddress(), chosen, () -> remember(c));
+        }
+        sheet.item(getString(fixed ? R.string.automatic : R.string.search_again), false, () -> {
+            prefs.edit().putBoolean("fixed", false).apply();
+            found = Collections.emptyList();
+            searched = false;
+            nextSearch = 0;
+        });
+        sheet.item(getString(R.string.enter_ip), false, this::enterAddress);
+        sheet.show();
     }
 
     private void enterAddress() {
-        EditText input = new EditText(this);
-        input.setHint(R.string.ip_hint);
-        input.setSingleLine();
-        if (prefs.getBoolean("fixed", false)) input.setText(prefs.getString("address", ""));
-        new AlertDialog.Builder(this)
-                .setView(input)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.ok, (dialog, which) -> {
-                    String address = input.getText().toString().trim();
+        String current = prefs.getBoolean("fixed", false) ? prefs.getString("address", "") : "";
+        new Sheet(this, R.string.enter_ip)
+                .input(R.string.ip_hint, current, R.string.ok, address -> {
                     if (address.isEmpty()) return;
                     prefs.edit().putBoolean("fixed", true).putString("address", address)
                             .remove("computer").apply();

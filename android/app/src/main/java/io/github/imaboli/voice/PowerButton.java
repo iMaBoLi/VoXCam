@@ -14,7 +14,7 @@ final class PowerButton extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Shader gradient;
     private boolean on, live, muted, pressed;
-    private float level, phase;
+    private float level, phase, wave = 1;
 
     PowerButton(Context context) {
         super(context);
@@ -39,15 +39,18 @@ final class PowerButton extends View {
     public boolean onTouchEvent(MotionEvent e) {
         if (e.getAction() == MotionEvent.ACTION_DOWN) {
             performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+            wave = 0;
         }
         pressed = e.getAction() == MotionEvent.ACTION_DOWN || e.getAction() == MotionEvent.ACTION_MOVE;
-        animate().scaleX(pressed ? 0.93f : 1).scaleY(pressed ? 0.93f : 1).setDuration(100);
+        animate().scaleX(pressed ? 0.93f : 1).scaleY(pressed ? 0.93f : 1).setStartDelay(0).setDuration(100);
         return super.onTouchEvent(e);
     }
 
     @Override
     protected void onDraw(Canvas c) {
         float unit = Math.min(getWidth(), getHeight()) / 180f;
+        // a wave after every tap
+        if (wave < 1) wave += 0.05f;
         c.translate(getWidth() / 2f, getHeight() / 2f);
         c.scale(unit, unit);
 
@@ -76,6 +79,9 @@ final class PowerButton extends View {
             c.drawArc(-80, -80, 80, 80, turn, 110, false, paint);
             c.drawArc(-80, -80, 80, 80, turn + 180, 110, false, paint);
             paint.setShader(null);
+            paint.setColor(0x99F472B6);
+            paint.setStrokeWidth(1.5f);
+            c.drawArc(-87, -87, 87, 87, -turn * 1.5f, 50, false, paint);
         } else {
             paint.setColor(0x22FFFFFF);
             paint.setStrokeWidth(2);
@@ -85,5 +91,11 @@ final class PowerButton extends View {
         paint.setStrokeWidth(7);
         c.drawArc(-26, -24, 26, 28, -55, 290, false, paint);
         c.drawLine(0, -32, 0, -4, paint);
+        if (wave < 1) {
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFFFFF);
+            paint.setAlpha((int) (90 * (1 - wave)));
+            c.drawCircle(0, 0, 20 + wave * 68, paint);
+        }
     }
 }

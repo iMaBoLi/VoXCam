@@ -1,58 +1,131 @@
 package io.github.imaboli.voice;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.drawable.GradientDrawable;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.view.Gravity;
-import android.widget.LinearLayout;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
 import android.widget.TextView;
 
-/** A row of choices, one of them selected, as on Windows. */
-final class Segments extends LinearLayout {
+/** A grid of choices; a glowing highlight glides to the selected one, as on Windows. */
+final class Segments extends ViewGroup {
     interface OnPick {
         void pick(int index);
     }
 
     private final TextView[] items;
+    private final Drawable thumb, cell;
+    private final int columns, height, gap;
     private int selected = -2;
+    // where the highlight is, in cells
+    private float x, y;
+    private boolean shown;
 
-    Segments(Context context, OnPick onPick, int... labels) {
+    Segments(Context context, int columns, int heightDp, OnPick onPick, CharSequence... labels) {
         super(context);
-        float dp = context.getResources().getDisplayMetrics().density;
-        GradientDrawable track = new GradientDrawable();
-        track.setColor(0x40000000);
-        track.setCornerRadius(20 * dp);
-        setBackground(track);
-        int pad = Math.round(3 * dp);
-        setPadding(pad, pad, pad, pad);
+        this.columns = columns;
+        height = Fx.dp(context, heightDp);
+        gap = Fx.dp(context, 6);
+        thumb = Fx.gradient(context, 14);
+        cell = Fx.pill(context, 0x40000000, 14);
+        setWillNotDraw(false);
 
         items = new TextView[labels.length];
         for (int i = 0; i < labels.length; i++) {
             TextView item = new TextView(context);
             item.setText(labels[i]);
-            item.setTextSize(14);
+            item.setTextSize(13);
             item.setGravity(Gravity.CENTER);
+            item.setBackground(Fx.ripple(context, null, 14));
             int index = i;
             item.setOnClickListener(v -> onPick.pick(index));
-            addView(item, new LayoutParams(0, Math.round(36 * dp), 1));
+            Fx.bouncy(item);
+            addView(item);
             items[i] = item;
         }
         select(-1);
     }
 
+    TextView item(int index) {
+        return items[index];
+    }
+
     /** @param index -1 for none */
     void select(int index) {
+        if (index >= items.length) index = -1;
         if (index == selected) return;
+        boolean jump = selected < 0;
         selected = index;
-        float dp = getResources().getDisplayMetrics().density;
         for (int i = 0; i < items.length; i++) {
-            GradientDrawable fill = null;
-            if (i == index) {
-                fill = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{
-                        getContext().getColor(R.color.violet), getContext().getColor(R.color.cyan)});
-                fill.setCornerRadius(18 * dp);
-            }
-            items[i].setBackground(fill);
-            items[i].setTextColor(i == index ? 0xFFFFFFFF : getContext().getColor(R.color.muted));
+            int color = i == index ? 0xFFFFFFFF : getContext().getColor(R.color.muted);
+            items[i].setTextColor(color);
+            for (Drawable d : items[i].getCompoundDrawables()) if (d != null) d.setTint(color);
         }
+        if (index < 0) {
+            shown = false;
+            invalidate();
+            return;
+        }
+        float fromX = x, fromY = y, toX = index % columns, toY = index / columns;
+        shown = true;
+        if (jump) {
+            x = toX;
+            y = toY;
+            invalidate();
+            return;
+        }
+        ValueAnimator glide = ValueAnimator.ofFloat(0, 1);
+        glide.setDuration(320);
+        glide.setInterpolator(new OvershootInterpolator(1.2f));
+        glide.addUpdateListener(a -> {
+            if (selected < 0 || selected % columns != toX || selected / columns != toY) return;
+            float t = (float) a.getAnimatedValue();
+            x = fromX + (toX - fromX) * t;
+            y = fromY + (toY - fromY) * t;
+            invalidate();
+        });
+        glide.start();
+    }
+
+    private int cellWidth(int width) {
+        return (width - gap * (columns - 1)) / columns;
+    }
+
+    @Override
+    protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = MeasureSpec.getSize(widthSpec);
+        int rows = (items.length + columns - 1) / columns;
+        for (View item : items) {
+            item.measure(MeasureSpec.makeMeasureSpec(cellWidth(width), MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        }
+        setMeasuredDimension(width, rows * height + (rows - 1) * gap);
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int l, int t, int r, int b) {
+        int w = cellWidth(r - l);
+        for (int i = 0; i < items.length; i++) {
+            int left = i % columns * (w + gap), top = i / columns * (height + gap);
+            items[i].layout(left, top, left + w, top + height);
+        }
+    }
+
+    /** Cells and highlight are painted here, under the labels. */
+    @Override
+    protected void onDraw(Canvas canvas) {
+        int w = cellWidth(getWidth());
+        for (int i = 0; i < items.length; i++) {
+            int left = i % columns * (w + gap), top = i / columns * (height + gap);
+            cell.setBounds(left, top, left + w, top + height);
+            cell.draw(canvas);
+        }
+        if (!shown) return;
+        int left = Math.round(x * (w + gap)), top = Math.round(y * (height + gap));
+        thumb.setBounds(left, top, left + w, top + height);
+        thumb.draw(canvas);
     }
 }
