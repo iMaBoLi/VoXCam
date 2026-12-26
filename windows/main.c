@@ -311,7 +311,8 @@ static unsigned __stdcall net_thread(void *arg) {
             continue;
         }
         if (type == VM_BYE) {
-            if (same) { last_seen_tick = 0; peak = 0; }
+            /* stopped on purpose: the next start is not muted */
+            if (same) { last_seen_tick = 0; peak = 0; muted = 0; }
             continue;
         }
         if (!active) {                             /* a new session */
@@ -320,7 +321,6 @@ static unsigned __stdcall net_thread(void *arg) {
             dsp_reset(&dsp);
             received = missed = 0;
             loss = 0;
-            muted = 0;
             session_start = GetTickCount();
             EnterCriticalSection(&lock);
             jitter.count = jitter.head = jitter.playing = 0;
