@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ip_hint">آدرس IP کامپیوتر</string>
+    <string name="find">پیدا کردن کامپیوتر</string>
+    <string name="noise">کاهش نویز و اکو</string>
+    <string name="start">شروع</string>
+    <string name="stop">توقف</string>
+    <string name="idle">متوقف</string>
+    <string name="searching">در حال جستجو…</string>
+    <string name="not_found">کامپیوتر پیدا نشد. برنامهٔ ویندوز باز است؟</string>
+    <string name="found">کامپیوتر پیدا شد</string>
+    <string name="waiting">در حال ارسال؛ پاسخی از کامپیوتر نیامده…</string>
+    <string name="connected">متصل</string>
+    <string name="failed">خطا در میکروفون یا شبکه</string>
+    <string name="need_ip">اول آدرس کامپیوتر را وارد کنید</string>
+    <string name="need_mic">برای کار برنامه اجازهٔ میکروفون لازم است</string>
+</resources>
