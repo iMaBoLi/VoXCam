@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="subtitle">Your phone is your microphone</string>
+    <string name="noise">NOISE REMOVAL</string>
+    <string name="boost">VOICE BOOST</string>
+    <string name="off">Off</string>
+    <string name="normal">Normal</string>
+    <string name="loud">Loud</string>
+    <string name="max">Max</string>
+    <string name="auto_start">Start the microphone when the app opens</string>
+    <string name="weak">weak network</string>
+    <string name="chip_off">OFF</string>
+    <string name="chip_waiting">WAITING</string>
+    <string name="chip_connected">CONNECTED</string>
+    <string name="chip_muted">MUTED</string>
     <string name="power">Turn the microphone on or off</string>
     <string name="computer">COMPUTER</string>
-    <string name="noise">Noise suppression</string>
-    <string name="noise_hint">Reduces background noise and echo</string>
     <string name="searching">Searching…</string>
     <string name="not_found">Not found — tap for options</string>
     <string name="automatic">Find automatically</string>
