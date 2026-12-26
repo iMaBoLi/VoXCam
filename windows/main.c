@@ -40,12 +40,15 @@
 
 typedef struct { wchar_t id[128], name[128]; } Device;
 
-static Jitter jitter;
+/* The voice can go to two places, each with its own thread and buffer. */
+enum { SINK_MIC, SINK_SPEAKERS, SINKS };
+
+static Jitter jitter[SINKS];
 static CRITICAL_SECTION lock;           /* guards jitter, selected_id, phone_name */
-static wchar_t selected_id[128];        /* output device; empty = none */
-static wchar_t selected_name[128];      /* UI thread only */
-static volatile LONG generation = 1;    /* bumped to reopen the output */
-static volatile LONG audio_ok;
+static wchar_t selected_id[SINKS][128]; /* empty: no cable / the default speakers */
+static wchar_t selected_name[SINKS][128];       /* UI thread only */
+static volatile LONG generation = 1;    /* bumped to reopen the outputs */
+static volatile LONG sink_ok[SINKS];
 static volatile LONG enabled = 1;       /* the power button */
 static volatile DWORD last_seen_tick;   /* last packet from the phone; 0 = none */
 static volatile LONG peak;
@@ -56,6 +59,18 @@ static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
 static volatile LONG ambient, voice_filter, output_mode;
 static Dsp dsp;                         /* network thread only */
 static wchar_t phone_name[VM_NAME_MAX + 1];
+
+static int sink_wanted(int sink) {
+    return output_mode == VM_MODE_BOTH ||
+           output_mode == (sink == SINK_MIC ? VM_MODE_MIC : VM_MODE_SPEAKERS);
+}
+
+/* Every output the mode needs is open. */
+static int audio_ready(void) {
+    for (int i = 0; i < SINKS; i++)
+        if (sink_wanted(i) && !sink_ok[i]) return 0;
+    return 1;
+}
 
 static int phone_connected(void) {
     DWORD t = last_seen_tick;
@@ -108,6 +123,10 @@ static void apply(int key, int value) {
     } else if (value >= 0 && value < FX_COUNT && key == VM_KEY_FILTER) {
         voice_filter = value;
         save_dword(L"Filter", value);
+    } else if (value >= 0 && value <= VM_MODE_BOTH && key == VM_KEY_MODE) {
+        output_mode = value;
+        save_dword(L"Mode", value);
+        InterlockedIncrement(&generation);
     }
 }
 
@@ -120,13 +139,13 @@ static IMMDeviceEnumerator *new_enumerator(void) {
     return e;
 }
 
-static int list_devices(Device *out) {
+static int list_devices(EDataFlow flow, Device *out) {
     IMMDeviceEnumerator *e = new_enumerator();
     IMMDeviceCollection *list = NULL;
     UINT n = 0;
     int count = 0;
     if (!e) return 0;
-    if (SUCCEEDED(IMMDeviceEnumerator_EnumAudioEndpoints(e, eRender, DEVICE_STATE_ACTIVE, &list)))
+    if (SUCCEEDED(IMMDeviceEnumerator_EnumAudioEndpoints(e, flow, DEVICE_STATE_ACTIVE, &list)))
         IMMDeviceCollection_GetCount(list, &n);
     for (UINT i = 0; i < n && count < MAX_DEVICES; i++) {
         IMMDevice *d = NULL;
@@ -153,25 +172,125 @@ static int list_devices(Device *out) {
     return count;
 }
 
-static void select_device(const Device *d) {
+static void select_device(int sink, const Device *d) {
     EnterCriticalSection(&lock);
-    lstrcpynW(selected_id, d ? d->id : L"", 128);
+    lstrcpynW(selected_id[sink], d ? d->id : L"", 128);
     LeaveCriticalSection(&lock);
-    lstrcpynW(selected_name, d ? d->name : L"", 128);
+    lstrcpynW(selected_name[sink], d ? d->name : L"", 128);
     InterlockedIncrement(&generation);
 }
 
-/* The saved device, else a virtual cable. Never the speakers by default: that would echo. */
+static const wchar_t *const device_value[SINKS] = { L"Device", L"Speaker" };
+
+/* The saved devices. Without one, the microphone uses a virtual cable (never real
+   speakers: that would echo) and the speakers follow the Windows default. */
 static void auto_select(void) {
     static Device devices[MAX_DEVICES];
-    wchar_t saved[128] = L"";
-    DWORD size = sizeof saved;
-    int n = list_devices(devices);
-    RegGetValueW(HKEY_CURRENT_USER, APP_KEY, L"Device", RRF_RT_REG_SZ, NULL, saved, &size);
+    int n = list_devices(eRender, devices);
+    for (int sink = 0; sink < SINKS; sink++) {
+        wchar_t saved[128] = L"";
+        DWORD size = sizeof saved;
+        const Device *found = NULL;
+        if (selected_id[sink][0]) continue;
+        RegGetValueW(HKEY_CURRENT_USER, APP_KEY, device_value[sink], RRF_RT_REG_SZ, NULL, saved, &size);
+        for (int i = 0; i < n; i++)
+            if (!wcscmp(devices[i].id, saved)) found = &devices[i];
+        for (int i = 0; i < n && !found && sink == SINK_MIC; i++)
+            if (wcsstr(devices[i].name, L"CABLE Input")) found = &devices[i];
+        if (found) select_device(sink, found);
+    }
+}
+
+/* ---- the default microphone -------------------------------------------- */
+
+/* Telegram and most chat apps record from the Windows default microphone. In the
+   microphone modes, while the phone is connected, that is the cable. Windows has no
+   documented call for this; IPolicyConfig is what sound switching tools use. */
+typedef struct PolicyConfig PolicyConfig;
+typedef struct {
+    HRESULT (WINAPI *QueryInterface)(PolicyConfig *, REFIID, void **);
+    ULONG (WINAPI *AddRef)(PolicyConfig *);
+    ULONG (WINAPI *Release)(PolicyConfig *);
+    void *unused[10];
+    HRESULT (WINAPI *SetDefaultEndpoint)(PolicyConfig *, LPCWSTR, ERole);
+} PolicyConfigVtbl;
+struct PolicyConfig { const PolicyConfigVtbl *v; };
+
+static const GUID clsid_policy =
+    { 0x870af99c, 0x171d, 0x4f9e, { 0xaf, 0x0d, 0xe6, 0x3d, 0xf4, 0x0c, 0x2b, 0xc9 } };
+static const GUID iid_policy =
+    { 0xf8679f50, 0x850a, 0x41cf, { 0x9c, 0x72, 0x43, 0x0f, 0x29, 0x02, 0x90, 0xc8 } };
+/* the user's own microphone for each role, kept in the registry in case we crash */
+static const wchar_t *const previous_value[] = { L"PreviousMic0", L"PreviousMic1", L"PreviousMic2" };
+
+static int default_device(EDataFlow flow, ERole role, wchar_t *id) {
+    IMMDeviceEnumerator *e = new_enumerator();
+    IMMDevice *d = NULL;
+    LPWSTR found = NULL;
+    id[0] = 0;
+    if (e && SUCCEEDED(IMMDeviceEnumerator_GetDefaultAudioEndpoint(e, flow, role, &d)) &&
+        SUCCEEDED(IMMDevice_GetId(d, &found)))
+        lstrcpynW(id, found, 128);
+    CoTaskMemFree(found);
+    if (d) IMMDevice_Release(d);
+    if (e) IMMDeviceEnumerator_Release(e);
+    return id[0] != 0;
+}
+
+/* on: make the cable the default microphone; off: give the user's own one back.
+   Returns 1 if the cable is now the default. UI thread only. */
+static int route_microphone(int on) {
+    static Device devices[MAX_DEVICES];
+    const wchar_t *cable = NULL;
+    PolicyConfig *policy = NULL;
+    int n = list_devices(eCapture, devices), routed = 0;
     for (int i = 0; i < n; i++)
-        if (!wcscmp(devices[i].id, saved)) { select_device(&devices[i]); return; }
+        if (wcsstr(devices[i].name, L"CABLE Output")) cable = devices[i].id;
+    if (!cable || FAILED(CoCreateInstance(&clsid_policy, NULL, CLSCTX_ALL, &iid_policy,
+                                          (void **)&policy)))
+        return 0;
+    for (int role = eConsole; role <= eCommunications; role++) {
+        wchar_t current[128], previous[128] = L"";
+        DWORD size = sizeof previous;
+        default_device(eCapture, role, current);
+        if (on) {
+            if (!wcscmp(current, cable)) { routed = 1; continue; }
+            if (current[0])
+                RegSetKeyValueW(HKEY_CURRENT_USER, APP_KEY, previous_value[role], REG_SZ, current,
+                                (DWORD)((wcslen(current) + 1) * sizeof(wchar_t)));
+            routed |= SUCCEEDED(policy->v->SetDefaultEndpoint(policy, cable, role));
+        } else if (!RegGetValueW(HKEY_CURRENT_USER, APP_KEY, previous_value[role], RRF_RT_REG_SZ,
+                                 NULL, previous, &size)) {
+            /* leave it alone if the user picked something else meanwhile */
+            if (!wcscmp(current, cable)) policy->v->SetDefaultEndpoint(policy, previous, role);
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, APP_KEY, previous_value[role]);
+        }
+    }
+    policy->v->Release(policy);
+    return routed;
+}
+
+static int mic_routed;                  /* UI thread only */
+
+/* Call regularly and after every change. */
+static void sync_microphone(void) {
+    static int applied = -1;
+    int want = enabled && sink_wanted(SINK_MIC) && phone_connected();
+    if (want == applied) return;
+    applied = want;
+    mic_routed = route_microphone(want);
+}
+
+/* The speakers to use when none was chosen: the default, but never the cable. */
+static void default_speakers(wchar_t *id) {
+    static Device devices[MAX_DEVICES];        /* speaker thread only */
+    int n = list_devices(eRender, devices);
+    default_device(eRender, eMultimedia, id);
     for (int i = 0; i < n; i++)
-        if (wcsstr(devices[i].name, L"CABLE Input")) { select_device(&devices[i]); return; }
+        if (!wcscmp(devices[i].id, id) && !wcsstr(devices[i].name, L"CABLE")) return;
+    id[0] = 0;
+    for (int i = 0; i < n; i++)
+        if (!wcsstr(devices[i].name, L"CABLE")) { lstrcpynW(id, devices[i].id, 128); return; }
 }
 
 static void full_volume(IMMDevice *d) {
@@ -211,8 +330,9 @@ static void cable_to_full_volume(void) {
     IMMDeviceEnumerator_Release(e);
 }
 
-/* Plays the jitter buffer into one device until the selection changes or fails. */
-static void play(const wchar_t *id, LONG my_generation) {
+/* Plays a jitter buffer into one device until the selection changes or fails.
+   follow: the device was picked as the default, so move when the default does. */
+static void play(int sink, const wchar_t *id, int follow, LONG my_generation) {
     IMMDeviceEnumerator *e = new_enumerator();
     IMMDevice *d = NULL;
     IAudioClient *client = NULL;
@@ -238,8 +358,9 @@ static void play(const wchar_t *id, LONG my_generation) {
             ISimpleAudioVolume_SetMasterVolume(volume, 1.0f, NULL);
             ISimpleAudioVolume_Release(volume);
         }
-        cable_to_full_volume();
-        audio_ok = 1;
+        if (sink == SINK_MIC) cable_to_full_volume();
+        sink_ok[sink] = 1;
+        DWORD checked = GetTickCount();
         while (generation == my_generation) {
             UINT32 padding = 0;
             BYTE *buf = NULL;
@@ -249,13 +370,19 @@ static void play(const wchar_t *id, LONG my_generation) {
             if (!n) continue;
             if (FAILED(IAudioRenderClient_GetBuffer(render, n, &buf))) break;
             EnterCriticalSection(&lock);
-            jb_pop(&jitter, (int16_t *)buf, (int)n);
+            jb_pop(&jitter[sink], (int16_t *)buf, (int)n);
             LeaveCriticalSection(&lock);
             IAudioRenderClient_ReleaseBuffer(render, n, 0);
+            if (follow && GetTickCount() - checked > 2000) {
+                wchar_t now[128];
+                default_speakers(now);
+                checked = GetTickCount();
+                if (wcscmp(now, id)) break;
+            }
         }
         IAudioClient_Stop(client);
     }
-    audio_ok = 0;
+    sink_ok[sink] = 0;
     if (render) IAudioRenderClient_Release(render);
     if (client) IAudioClient_Release(client);
     if (d) IMMDevice_Release(d);
@@ -264,16 +391,23 @@ static void play(const wchar_t *id, LONG my_generation) {
 }
 
 static unsigned __stdcall audio_thread(void *arg) {
-    (void)arg;
+    int sink = (int)(INT_PTR)arg;
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
     for (;;) {
         wchar_t id[128];
         LONG g = generation;
+        int follow = 0;
         EnterCriticalSection(&lock);
-        lstrcpynW(id, selected_id, 128);
+        lstrcpynW(id, selected_id[sink], 128);
         LeaveCriticalSection(&lock);
-        if (id[0]) play(id, g);
-        if (generation == g) Sleep(500);   /* nothing selected, or device lost: retry */
+        if (sink_wanted(sink)) {
+            if (!id[0] && sink == SINK_SPEAKERS) {
+                default_speakers(id);
+                follow = 1;
+            }
+            if (id[0]) play(sink, id, follow, g);
+        }
+        if (generation == g) Sleep(500);   /* nothing to do, or device lost: retry */
     }
     return 0;
 }
@@ -286,7 +420,7 @@ static void reply(SOCKET s, const struct sockaddr_in *to, int type, int flags) {
     DWORD size = VM_NAME_MAX + 1;
     GetComputerNameExW(ComputerNamePhysicalDnsHostname, name, &size);
     p[3] = (uint8_t)type;
-    p[VM_HEADER] = (uint8_t)(flags | (enabled ? VM_ON : 0) | (audio_ok ? VM_READY : 0)
+    p[VM_HEADER] = (uint8_t)(flags | (enabled ? VM_ON : 0) | (audio_ready() ? VM_READY : 0)
                              | (muted ? VM_MUTED : 0));
     p[VM_HEADER + 1] = (uint8_t)noise_level;
     p[VM_HEADER + 2] = (uint8_t)boost_level;
@@ -333,7 +467,7 @@ static unsigned __stdcall net_thread(void *arg) {
             loss = 0;
             session_start = GetTickCount();
             EnterCriticalSection(&lock);
-            jitter.count = jitter.head = jitter.playing = 0;
+            for (int i = 0; i < SINKS; i++) jitter[i].count = jitter[i].head = jitter[i].playing = 0;
             phone_name[0] = 0;
             LeaveCriticalSection(&lock);
         }
@@ -377,7 +511,8 @@ static unsigned __stdcall net_thread(void *arg) {
             if (v > max) max = v;
         }
         EnterCriticalSection(&lock);
-        jb_push(&jitter, samples, VM_SAMPLES);
+        for (int i = 0; i < SINKS; i++)
+            if (sink_wanted(i)) jb_push(&jitter[i], samples, VM_SAMPLES);
         LeaveCriticalSection(&lock);
         peak = max;
     }
@@ -423,9 +558,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     boost_level = load_dword(L"Boost", DSP_LOUDEST) % 3;
     ambient = load_dword(L"Ambient", 0) != 0;
     voice_filter = load_dword(L"Filter", FX_NONE) % FX_COUNT;
+    output_mode = load_dword(L"Mode", VM_MODE_MIC) % (VM_MODE_BOTH + 1);
     auto_select();
+    route_microphone(0);        /* in case the last run ended without giving it back */
 
-    _beginthreadex(NULL, 0, audio_thread, NULL, 0, NULL);
+    for (int i = 0; i < SINKS; i++)
+        _beginthreadex(NULL, 0, audio_thread, (void *)(INT_PTR)i, 0, NULL);
     _beginthreadex(NULL, 0, net_thread, (void *)(UINT_PTR)s, 0, NULL);
     return run_ui(inst, in_tray ? SW_HIDE : show);
 }

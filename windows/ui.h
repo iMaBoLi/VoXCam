@@ -190,7 +190,7 @@ static void paint(GpGraphics *g) {
     static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
     const float cx = UI_W / 2.0f, cy = POWER_Y;
     int on = enabled, connected = phone_connected();
-    int live = on && connected && audio_ok && !muted;
+    int live = on && connected && audio_ready() && !muted;
 
     GpPointF top = { 0, 0 }, bottom = { 0, UI_H };
     GpLineGradient *back = NULL;
@@ -246,9 +246,9 @@ static void paint(GpGraphics *g) {
         wcscpy(title, L"Off");
         wcscpy(detail, L"Click the button to turn on");
         color = C_MUTED;
-    } else if (!audio_ok) {
-        wcscpy(title, selected_name[0] ? L"Output unavailable" : L"Choose an output");
-        wcscpy(detail, selected_name[0] ? L"Check the device below"
+    } else if (!audio_ready()) {
+        wcscpy(title, selected_name[SINK_MIC][0] ? L"Output unavailable" : L"Choose an output");
+        wcscpy(detail, selected_name[SINK_MIC][0] ? L"Check the device below"
                                         : L"Install VB-CABLE, or pick a device below");
         color = C_AMBER;
     } else if (connected) {
@@ -287,7 +287,7 @@ static void paint(GpGraphics *g) {
     /* output device */
     card(g, 534, 54, hover == HIT_OUTPUT);
     text(g, L"OUTPUT DEVICE", 10.5f, 1, C_MUTED, 34, 542, 200, 0);
-    text(g, selected_name[0] ? selected_name : L"Not selected", 13, 0, C_TEXT, 34, 560, 286, 0);
+    text(g, selected_name[SINK_MIC][0] ? selected_name[SINK_MIC] : L"Not selected", 13, 0, C_TEXT, 34, 560, 286, 0);
     line(g, C_MUTED, 2, 332, 559, 338, 565);
     line(g, C_MUTED, 2, 338, 565, 344, 559);
 
@@ -368,10 +368,10 @@ static void change(int key, int value) {
 
 static void choose_output(void) {
     static Device devices[MAX_DEVICES];
-    int n = list_devices(devices);
+    int n = list_devices(eRender, devices);
     HMENU menu = CreatePopupMenu();
     for (int i = 0; i < n; i++)
-        AppendMenuW(menu, MF_STRING | (wcscmp(devices[i].name, selected_name) ? 0 : MF_CHECKED),
+        AppendMenuW(menu, MF_STRING | (wcscmp(devices[i].name, selected_name[SINK_MIC]) ? 0 : MF_CHECKED),
                     100 + i, devices[i].name);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
     AppendMenuW(menu, MF_STRING, 1, L"Get VB-CABLE (virtual microphone)…");
@@ -383,7 +383,7 @@ static void choose_output(void) {
         ShellExecuteW(window, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
     } else if (chosen >= 100) {
         const Device *d = &devices[chosen - 100];
-        select_device(d);
+        select_device(SINK_MIC, d);
         RegSetKeyValueW(HKEY_CURRENT_USER, APP_KEY, L"Device", REG_SZ, d->id,
                         (DWORD)((wcslen(d->id) + 1) * sizeof(wchar_t)));
     }
@@ -459,10 +459,11 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             history[WAVES - 1] = shown_level;
         }
         if (ticks % 30 == 0) update_tray();
+        if (ticks % 15 == 0) sync_microphone();
         if (ticks % 150 == 0) {
             local_addresses(addresses, 128);
             /* at boot the sound system may not be ready yet; also finds a new cable */
-            if (!selected_name[0]) auto_select();
+            if (!selected_name[SINK_MIC][0]) auto_select();
         }
         if (IsWindowVisible(w) && !IsIconic(w)) InvalidateRect(w, NULL, FALSE);
         return 0;
@@ -517,7 +518,11 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (LOWORD(lp) == WM_LBUTTONUP) show_window();
         else if (LOWORD(lp) == WM_RBUTTONUP) tray_menu();
         return 0;
+    case WM_ENDSESSION:
+        if (wp) route_microphone(0);
+        return 0;
     case WM_DESTROY:
+        route_microphone(0);
         Shell_NotifyIconW(NIM_DELETE, &tray);
         PostQuitMessage(0);
         return 0;
