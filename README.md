@@ -6,11 +6,13 @@ Use your Android phone as a microphone for your Windows PC. Two tiny apps with o
 
 ## Features
 
+- Noise removal (Off / Normal / Max): steady noise is filtered out and the pauses are silent.
+- Voice boost (Normal / Loud / Max) with automatic gain and a limiter.
+- Mute from the phone screen, its notification, the PC window, the tray or `Ctrl+Alt+M`.
+- All of these stay in sync between the two apps.
+- Automatic discovery of the computer, live waveform, session timer, weak network warning.
+- Starts with Windows (in the tray); the phone can start the microphone when the app opens.
 - One big power button on both sides.
-- The phone finds the computer automatically, and finds it again if its IP changes.
-- The apps stay in sync: switching off on the PC pauses the phone, and no audio leaves it.
-- Live level meter, and the screen-off microphone keeps working.
-- Starts with Windows, minimised to the tray (can be switched off in the app).
 
 ## One-time setup: virtual audio cable
 
@@ -43,5 +45,5 @@ Protocol: [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)
 
 ## Status
 
-- Tested under Wine: the Windows app, start-with-Windows registration, and audio from the phone's networking code to the output device.
-- Not yet tested on a real phone or real Windows (Android screens, microphone, latency).
+- Tested on a build machine: audio from the phone's networking code to the Windows app's output (under Wine), noise removal on synthetic noise and speech, and both screens (Android rendered with Robolectric).
+- Not yet tested on a real phone or real Windows.
