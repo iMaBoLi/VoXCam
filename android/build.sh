@@ -14,7 +14,7 @@ M=app/src/main
 sed 's/<manifest /<manifest package="io.github.imaboli.voice" /' $M/AndroidManifest.xml > build/AndroidManifest.xml
 "$BUILD_TOOLS/aapt2" compile --dir $M/res -o build/res.zip
 "$BUILD_TOOLS/aapt2" link -I "$ANDROID_JAR" --manifest build/AndroidManifest.xml \
-    --min-sdk-version 23 --target-sdk-version 34 --version-code 2 --version-name 2.0 \
+    --min-sdk-version 23 --target-sdk-version 34 --version-code 3 --version-name 1.0.1 \
     --java build/gen -o build/unsigned.apk build/res.zip
 javac -Xlint:-options -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_JAR" \
     -d build/classes build/gen/io/github/imaboli/voice/R.java $M/java/io/github/imaboli/voice/*.java
