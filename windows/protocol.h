@@ -4,13 +4,15 @@
 #include <stdint.h>
 
 #define VM_PORT    50005
-#define VM_VERSION 2
+#define VM_VERSION 3
 #define VM_HEADER  6
 #define VM_SAMPLES 480
 #define VM_AUDIO_SIZE (VM_HEADER + VM_SAMPLES * 2)
 #define VM_NAME_MAX 63
-enum { VM_AUDIO = 1, VM_DISCOVER, VM_OFFER, VM_HELLO, VM_STATUS, VM_BYE };
-enum { VM_ON = 1, VM_READY = 2, VM_BUSY = 4 };
+enum { VM_AUDIO = 1, VM_DISCOVER, VM_OFFER, VM_HELLO, VM_STATUS, VM_BYE, VM_SET };
+enum { VM_ON = 1, VM_READY = 2, VM_BUSY = 4, VM_MUTED = 8 };
+enum { VM_KEY_MUTE = 1, VM_KEY_NOISE, VM_KEY_BOOST };
+#define VM_STATE 4          /* flags, noise, boost, loss */
 
 /* Returns the packet type, or 0 if the packet is not valid. */
 static int vm_parse(const uint8_t *p, int len, uint16_t *seq) {

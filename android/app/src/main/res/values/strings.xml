@@ -28,6 +28,10 @@
     <string name="paused_detail">Switched off on the computer. No audio is sent.</string>
     <string name="no_output_title">Check the computer</string>
     <string name="no_output_detail">Choose an output device in Voice on your computer</string>
+    <string name="muted_title">Muted</string>
+    <string name="muted_detail">Nothing is sent until you unmute</string>
+    <string name="mute">Mute</string>
+    <string name="unmute">Unmute</string>
     <string name="busy_title">Busy</string>
     <string name="busy_detail">The computer is in use by another phone</string>
     <string name="error_title">Error</string>

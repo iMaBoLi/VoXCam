@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder;
+import android.media.audiofx.AcousticEchoCanceler;
+import android.media.audiofx.NoiseSuppressor;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.IBinder;
@@ -18,16 +20,24 @@ import android.os.Process;
 import android.os.SystemClock;
 
 import java.net.InetAddress;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 
 /** Records the microphone and sends it to the computer, also with the screen off. */
 public class MicService extends Service {
-    private static final String STOP = "stop";
+    private static final String STOP = "stop", MUTE = "mute";
+    /** Setting changes from the screen or the notification: {Protocol.KEY_*, value}. */
+    static final Queue<int[]> commands = new ConcurrentLinkedQueue<>();
 
     // Read by the activity.
     static volatile boolean running, failed;
     static volatile Link.State state = Link.State.SEARCHING;
     static volatile String computer;
     static volatile float level;
+    static volatile boolean muted;
+    static volatile int noise, boost, loss;
+    /** elapsedRealtime when audio first flowed, 0 before that. */
+    static volatile long since;
 
     private Thread thread;
     private volatile boolean stop;
@@ -45,11 +55,19 @@ public class MicService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (intent != null && MUTE.equals(intent.getAction())) {
+            if (thread == null) stopSelf();
+            else commands.add(new int[]{Protocol.KEY_MUTE, muted ? 0 : 1});
+            return START_NOT_STICKY;
+        }
         if (intent == null || thread != null) return START_NOT_STICKY;
         String wanted = intent.getStringExtra("computer");
         String address = intent.getStringExtra("address");
         boolean fixed = intent.getBooleanExtra("fixed", false);
-        boolean clean = intent.getBooleanExtra("clean", true);
+        commands.clear();
+        muted = false;
+        since = 0;
+        loss = 0;
 
         state = Link.State.SEARCHING;
         computer = wanted;
@@ -70,7 +88,7 @@ public class MicService extends Service {
         wifiLock.acquire();
 
         running = true;
-        thread = new Thread(() -> stream(wanted, address, fixed, clean));
+        thread = new Thread(() -> stream(wanted, address, fixed));
         thread.start();
         return START_NOT_STICKY;
     }
@@ -88,22 +106,63 @@ public class MicService extends Service {
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent quit = PendingIntent.getService(this, 1,
                 new Intent(this, MicService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent mute = PendingIntent.getService(this, 2,
+                new Intent(this, MicService.class).setAction(MUTE), PendingIntent.FLAG_IMMUTABLE);
         String name = computer;
         return b.setSmallIcon(R.drawable.ic_notification)
                 .setColor(getColor(R.color.violet))
                 .setContentTitle("Voice — " + getString(Ui.title(state)))
                 .setContentText(name != null ? name : getString(Ui.detail(state)))
                 .setContentIntent(open)
+                .addAction(new Notification.Action.Builder(null,
+                        getString(muted ? R.string.unmute : R.string.mute), mute).build())
                 .addAction(new Notification.Action.Builder(null, getString(R.string.stop), quit).build())
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
     }
 
-    @SuppressWarnings("MissingPermission") // the activity asks before starting us
-    private void stream(String wanted, String address, boolean fixed, boolean clean) {
+    /** A recorder with the phone's own noise and echo removal, if it was asked for. */
+    private static final class Mic {
+        final AudioRecord record;
+        final boolean clean;
+        private NoiseSuppressor suppressor;
+        private AcousticEchoCanceler canceler;
+
+        @SuppressWarnings("MissingPermission") // the activity asks before starting us
+        Mic(boolean clean) {
+            this.clean = clean;
+            int min = AudioRecord.getMinBufferSize(Protocol.RATE,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            record = new AudioRecord(
+                    clean ? MediaRecorder.AudioSource.VOICE_COMMUNICATION
+                          : MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    Protocol.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    Math.max(min, Protocol.SAMPLES * 2 * 4));
+            if (clean) {
+                int session = record.getAudioSessionId();
+                if (NoiseSuppressor.isAvailable()) suppressor = NoiseSuppressor.create(session);
+                if (AcousticEchoCanceler.isAvailable()) canceler = AcousticEchoCanceler.create(session);
+                if (suppressor != null) suppressor.setEnabled(true);
+                if (canceler != null) canceler.setEnabled(true);
+            }
+            record.startRecording();
+            if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                release();
+                throw new IllegalStateException("microphone unavailable");
+            }
+        }
+
+        void release() {
+            if (suppressor != null) suppressor.release();
+            if (canceler != null) canceler.release();
+            record.release();
+        }
+    }
+
+    private void stream(String wanted, String address, boolean fixed) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
-        AudioRecord record = null;
+        Mic mic = null;
         InetAddress initial = null;
         try {
             if (address != null) initial = InetAddress.getByName(address);
@@ -112,27 +171,19 @@ public class MicService extends Service {
         }
         try (Link link = new Link(Build.MODEL, wanted, initial, fixed)) {
             if (failed) throw new IllegalArgumentException("bad address");
-            int min = AudioRecord.getMinBufferSize(Protocol.RATE,
-                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            record = new AudioRecord(
-                    clean ? MediaRecorder.AudioSource.VOICE_COMMUNICATION
-                          : MediaRecorder.AudioSource.MIC,
-                    Protocol.RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                    Math.max(min, Protocol.SAMPLES * 2 * 4));
-            record.startRecording();
-            if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                throw new IllegalStateException("microphone unavailable");
-            }
+            mic = new Mic(true);
 
             byte[] out = new byte[Protocol.HEADER + Protocol.SAMPLES * 2];
+            boolean confirmed = false;
             while (!stop) {
                 // PCM bytes are little-endian on every Android ABI, as the protocol wants.
                 for (int got = 0; got < Protocol.SAMPLES * 2; ) {
-                    int n = record.read(out, Protocol.HEADER + got, Protocol.SAMPLES * 2 - got);
+                    int n = mic.record.read(out, Protocol.HEADER + got, Protocol.SAMPLES * 2 - got);
                     if (n <= 0) throw new IllegalStateException("read failed: " + n);
                     got += n;
                 }
                 long now = SystemClock.elapsedRealtime();
+                for (int[] c; (c = commands.poll()) != null; ) link.set(c[0], c[1]);
                 link.tick(now);
                 link.audio(out, now);
 
@@ -141,10 +192,26 @@ public class MicService extends Service {
                 for (int i = Protocol.HEADER; next == Link.State.LIVE && i < out.length; i += 2) {
                     peak = Math.max(peak, Math.abs((short) ((out[i] & 255) | out[i + 1] << 8)));
                 }
-                level = (float) Math.sqrt(peak / 32768f);
+                // the computer boosts the voice; show roughly what it will hear
+                level = (float) Math.min(1, Math.sqrt(peak / 32768f) * 1.6);
+                if (next == Link.State.LIVE) {
+                    confirmed = true;
+                    if (since == 0) since = now;
+                }
+                noise = link.noise();
+                boost = link.boost();
+                loss = link.loss();
+                if (confirmed && mic.clean != (noise != 0)) {   // noise removal switched
+                    boolean clean = noise != 0;
+                    mic.release();
+                    mic = null;
+                    mic = new Mic(clean);
+                }
                 String name = link.computer();
-                if (next != state || (name != null && !name.equals(computer))) {
+                if (next != state || link.muted() != muted
+                        || (name != null && !name.equals(computer))) {
                     state = next;
+                    muted = link.muted();
                     computer = name;
                     getSystemService(NotificationManager.class).notify(1, notification());
                 }
@@ -152,7 +219,7 @@ public class MicService extends Service {
         } catch (Exception e) {
             failed = true;
         } finally {
-            if (record != null) record.release();
+            if (mic != null) mic.release();
             level = 0;
         }
         if (failed) stopSelf();

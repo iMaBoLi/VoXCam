@@ -9,6 +9,7 @@ final class Ui {
             case LIVE: return R.string.live_title;
             case PAUSED: return R.string.paused_title;
             case NO_OUTPUT: return R.string.no_output_title;
+            case MUTED: return R.string.muted_title;
             default: return R.string.busy_title;
         }
     }
@@ -20,6 +21,7 @@ final class Ui {
             case LIVE: return R.string.live_detail;
             case PAUSED: return R.string.paused_detail;
             case NO_OUTPUT: return R.string.no_output_detail;
+            case MUTED: return R.string.muted_detail;
             default: return R.string.busy_detail;
         }
     }

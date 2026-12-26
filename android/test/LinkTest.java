@@ -24,10 +24,20 @@ public class LinkTest {
         // no address given: the session has to find the computer by itself
         try (Link link = new Link("Test phone", found.get(0).name, null, false)) {
             Link.State last = null;
+            int step = 0;
             long start = System.currentTimeMillis(), next = start;
             while (System.currentTimeMillis() - start < seconds * 1000) {
                 long now = System.currentTimeMillis();
                 link.tick(now);
+                // optional second argument: mute after 4 s, unmute after 7 s
+                if (args.length > 1 && now - start >= 4000 && step == 0) {
+                    link.set(Protocol.KEY_MUTE, 1);
+                    link.set(Protocol.KEY_NOISE, 0);
+                    step = 1;
+                } else if (step == 1 && now - start >= 7000) {
+                    link.set(Protocol.KEY_MUTE, 0);
+                    step = 2;
+                }
                 link.audio(packet, now);
                 if (link.state(now) != last) {
                     last = link.state(now);
@@ -36,6 +46,7 @@ public class LinkTest {
                 next += 10;
                 Thread.sleep(Math.max(0, next - System.currentTimeMillis()));
             }
+            System.out.println("noise " + link.noise() + " boost " + link.boost() + " loss " + link.loss());
         }
     }
 }

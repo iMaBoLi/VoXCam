@@ -57,7 +57,7 @@ int main(void) {
     while (j.count) jb_pop(&j, out, 480);
     assert(!j.playing);
 
-    uint8_t p[VM_AUDIO_SIZE] = { 'V', 'M', 2, VM_AUDIO, 0x34, 0x12 };
+    uint8_t p[VM_AUDIO_SIZE] = { 'V', 'M', 3, VM_AUDIO, 0x34, 0x12 };
     uint16_t seq;
     assert(vm_parse(p, sizeof p, &seq) == VM_AUDIO && seq == 0x1234);
     assert(!vm_parse(p, 100, &seq));

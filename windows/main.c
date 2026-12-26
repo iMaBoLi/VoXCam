@@ -49,6 +49,9 @@ static volatile LONG audio_ok;
 static volatile LONG enabled = 1;       /* the power button */
 static volatile DWORD last_seen_tick;   /* last packet from the phone; 0 = none */
 static volatile LONG peak;
+static volatile LONG muted;             /* from either side; not saved */
+static volatile LONG loss;              /* lost audio packets, percent */
+static volatile DWORD session_start;
 static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
 static Dsp dsp;                         /* network thread only */
 static wchar_t phone_name[VM_NAME_MAX + 1];
@@ -84,6 +87,20 @@ static void set_autostart(int on) {
                         (DWORD)((wcslen(command) + 1) * sizeof(wchar_t)));
     } else {
         RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, L"Voice");
+    }
+}
+
+/* A setting changed here or on the phone. */
+static void apply(int key, int value) {
+    if (key == VM_KEY_MUTE) {
+        muted = value != 0;
+        if (value) peak = 0;
+    } else if (value >= 0 && value <= 2 && key == VM_KEY_NOISE) {
+        noise_level = value;
+        save_dword(L"Noise", value);
+    } else if (value >= 0 && value <= 2 && key == VM_KEY_BOOST) {
+        boost_level = value;
+        save_dword(L"Boost", value);
     }
 }
 
@@ -257,22 +274,26 @@ static unsigned __stdcall audio_thread(void *arg) {
 /* ---- network ----------------------------------------------------------- */
 
 static void reply(SOCKET s, const struct sockaddr_in *to, int type, int flags) {
-    uint8_t p[VM_HEADER + 1 + VM_NAME_MAX * 3] = { 'V', 'M', VM_VERSION };
+    uint8_t p[VM_HEADER + VM_STATE + VM_NAME_MAX * 3] = { 'V', 'M', VM_VERSION };
     wchar_t name[VM_NAME_MAX + 1] = L"PC";
     DWORD size = VM_NAME_MAX + 1;
     GetComputerNameExW(ComputerNamePhysicalDnsHostname, name, &size);
     p[3] = (uint8_t)type;
-    p[VM_HEADER] = (uint8_t)(flags | (enabled ? VM_ON : 0) | (audio_ok ? VM_READY : 0));
-    int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)p + VM_HEADER + 1,
+    p[VM_HEADER] = (uint8_t)(flags | (enabled ? VM_ON : 0) | (audio_ok ? VM_READY : 0)
+                             | (muted ? VM_MUTED : 0));
+    p[VM_HEADER + 1] = (uint8_t)noise_level;
+    p[VM_HEADER + 2] = (uint8_t)boost_level;
+    p[VM_HEADER + 3] = (uint8_t)loss;
+    int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)p + VM_HEADER + VM_STATE,
                                 VM_NAME_MAX * 3, NULL, NULL);
-    sendto(s, (char *)p, VM_HEADER + 1 + (n ? n - 1 : 0), 0, (const struct sockaddr *)to, sizeof *to);
+    sendto(s, (char *)p, VM_HEADER + VM_STATE + (n ? n - 1 : 0), 0, (const struct sockaddr *)to, sizeof *to);
 }
 
 static unsigned __stdcall net_thread(void *arg) {
     SOCKET s = (SOCKET)(UINT_PTR)arg;
     struct sockaddr_in from, owner = { 0 };
     uint16_t last_seq = 0;
-    int have_seq = 0;
+    int have_seq = 0, received = 0, missed = 0;
     for (;;) {
         uint8_t p[VM_AUDIO_SIZE + 1];
         int fromlen = sizeof from;
@@ -281,7 +302,7 @@ static unsigned __stdcall net_thread(void *arg) {
         if (len == SOCKET_ERROR) { Sleep(10); continue; }
         int type = vm_parse(p, len, &seq);
         if (type == VM_DISCOVER) { reply(s, &from, VM_OFFER, 0); continue; }
-        if (type != VM_AUDIO && type != VM_HELLO && type != VM_BYE) continue;
+        if (type != VM_AUDIO && type != VM_HELLO && type != VM_BYE && type != VM_SET) continue;
 
         int active = phone_connected();
         int same = from.sin_addr.s_addr == owner.sin_addr.s_addr && from.sin_port == owner.sin_port;
@@ -297,6 +318,10 @@ static unsigned __stdcall net_thread(void *arg) {
             owner = from;
             have_seq = 0;
             dsp_reset(&dsp);
+            received = missed = 0;
+            loss = 0;
+            muted = 0;
+            session_start = GetTickCount();
             EnterCriticalSection(&lock);
             jitter.count = jitter.head = jitter.playing = 0;
             phone_name[0] = 0;
@@ -305,6 +330,11 @@ static unsigned __stdcall net_thread(void *arg) {
         DWORD now = GetTickCount();
         last_seen_tick = now ? now : 1;
 
+        if (type == VM_SET) {
+            if (len >= VM_HEADER + 2) apply(p[VM_HEADER], p[VM_HEADER + 1]);
+            reply(s, &from, VM_STATUS, 0);
+            continue;
+        }
         if (type == VM_HELLO) {
             wchar_t name[VM_NAME_MAX + 1] = { 0 };
             int n = len - VM_HEADER > VM_NAME_MAX ? VM_NAME_MAX : len - VM_HEADER;
@@ -316,7 +346,16 @@ static unsigned __stdcall net_thread(void *arg) {
             continue;
         }
 
-        if (!enabled || (have_seq && !vm_seq_is_new(seq, last_seq))) continue;
+        if (!enabled || muted) { have_seq = 0; continue; }
+        if (have_seq && !vm_seq_is_new(seq, last_seq)) continue;
+        if (have_seq) {
+            int gap = (uint16_t)(seq - last_seq) - 1;
+            if (gap > 0 && gap < 500) missed += gap;
+        }
+        if (++received >= 200) {                   /* every 2 seconds */
+            loss = missed * 100 / (received + missed);
+            received = missed = 0;
+        }
         have_seq = 1;
         last_seq = seq;
         int16_t samples[VM_SAMPLES];
@@ -370,6 +409,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     if (!load_dword(L"FirstRunDone", 0) || autostart_enabled()) set_autostart(1);
     save_dword(L"FirstRunDone", 1);
     enabled = load_dword(L"Enabled", 1);
+    noise_level = load_dword(L"Noise", DSP_MAX) % 3;
+    boost_level = load_dword(L"Boost", DSP_LOUDEST) % 3;
     auto_select();
 
     _beginthreadex(NULL, 0, audio_thread, NULL, 0, NULL);

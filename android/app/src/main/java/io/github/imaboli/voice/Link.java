@@ -18,7 +18,7 @@ import java.util.List;
  * Plain Java so it can be tested on a computer. Use from one background thread.
  */
 final class Link implements Closeable {
-    enum State { SEARCHING, CONNECTING, LIVE, PAUSED, NO_OUTPUT, BUSY }
+    enum State { SEARCHING, CONNECTING, LIVE, PAUSED, NO_OUTPUT, MUTED, BUSY }
 
     static final class Computer {
         final String name;
@@ -36,7 +36,9 @@ final class Link implements Closeable {
     private final byte[] in = new byte[512];
     private String computer;
     private InetAddress target;
-    private int flags, seq;
+    private int flags, seq, noise, boost, loss;
+    // changes asked for here that the computer has not confirmed yet; -1 = none
+    private final int[] wanted = {-1, -1, -1, -1};
     private long lastHello, lastSearch, lastStatus;
 
     /**
@@ -62,6 +64,9 @@ final class Link implements Closeable {
         if (target != null && now - lastHello >= 500) {
             lastHello = now;
             send(hello, target);
+            for (int key = 1; key < wanted.length; key++) {
+                if (wanted[key] >= 0) sendSet(key, wanted[key]);
+            }
         }
         // Nothing heard: the computer is not running yet, or its address changed.
         boolean lost = lastStatus == 0 || now - lastStatus > 3000;
@@ -79,10 +84,16 @@ final class Link implements Closeable {
             }
             int n = p.getLength();
             boolean status = Protocol.is(in, n, Protocol.STATUS);
-            if (!(status || Protocol.is(in, n, Protocol.OFFER)) || n <= Protocol.HEADER) continue;
+            if (!(status || Protocol.is(in, n, Protocol.OFFER)) || n < Protocol.HEADER + Protocol.STATE) continue;
             String name = name(in, n);
             if (status && p.getAddress().equals(target)) {
                 flags = in[Protocol.HEADER];
+                noise = in[Protocol.HEADER + 1];
+                boost = in[Protocol.HEADER + 2];
+                loss = in[Protocol.HEADER + 3];
+                if (wanted[Protocol.KEY_MUTE] == ((flags & Protocol.MUTED) != 0 ? 1 : 0)) wanted[Protocol.KEY_MUTE] = -1;
+                if (wanted[Protocol.KEY_NOISE] == noise) wanted[Protocol.KEY_NOISE] = -1;
+                if (wanted[Protocol.KEY_BOOST] == boost) wanted[Protocol.KEY_BOOST] = -1;
                 computer = name;
                 lastStatus = now;
             } else if (!status && !fixed && lost && (computer == null || computer.equals(name))) {
@@ -98,7 +109,41 @@ final class Link implements Closeable {
         if ((flags & Protocol.BUSY) != 0) return State.BUSY;
         if ((flags & Protocol.ON) == 0) return State.PAUSED;
         if ((flags & Protocol.READY) == 0) return State.NO_OUTPUT;
+        if (muted()) return State.MUTED;
         return State.LIVE;
+    }
+
+    /** Asks the computer to change a setting (see Protocol.KEY_*). */
+    void set(int key, int value) {
+        wanted[key] = value;
+        if (target != null) sendSet(key, value);
+    }
+
+    private void sendSet(int key, int value) {
+        byte[] p = new byte[Protocol.HEADER + 2];
+        Protocol.header(p, Protocol.SET, 0);
+        p[Protocol.HEADER] = (byte) key;
+        p[Protocol.HEADER + 1] = (byte) value;
+        send(p, target);
+    }
+
+    boolean muted() {
+        int w = wanted[Protocol.KEY_MUTE];
+        return w >= 0 ? w == 1 : (flags & Protocol.MUTED) != 0;
+    }
+
+    int noise() {
+        int w = wanted[Protocol.KEY_NOISE];
+        return w >= 0 ? w : noise;
+    }
+
+    int boost() {
+        int w = wanted[Protocol.KEY_BOOST];
+        return w >= 0 ? w : boost;
+    }
+
+    int loss() {
+        return loss;
     }
 
     String computer() {
@@ -160,7 +205,7 @@ final class Link implements Closeable {
                     } catch (IOException e) {
                         break;
                     }
-                    if (!Protocol.is(in, p.getLength(), Protocol.OFFER) || p.getLength() <= Protocol.HEADER) continue;
+                    if (!Protocol.is(in, p.getLength(), Protocol.OFFER) || p.getLength() < Protocol.HEADER + Protocol.STATE) continue;
                     String name = name(in, p.getLength());
                     boolean known = false; // one computer may answer on Wi-Fi and on USB
                     for (Computer c : found) known |= c.name.equals(name);
@@ -173,7 +218,7 @@ final class Link implements Closeable {
     }
 
     private static String name(byte[] p, int length) {
-        return new String(p, Protocol.HEADER + 1, length - Protocol.HEADER - 1, Protocol.UTF8);
+        return new String(p, Protocol.HEADER + Protocol.STATE, length - Protocol.HEADER - Protocol.STATE, Protocol.UTF8);
     }
 
     private static byte[] discoverPacket() {
