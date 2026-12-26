@@ -2,7 +2,7 @@
    Coordinates are logical pixels of a 780x576 canvas, scaled to the monitor. */
 #define WINDOW_CLASS L"VoiceMic"
 #define MENU_CLASS   L"VoiceMenu"
-#define APP_VERSION  L"v1.0.1"
+#define APP_VERSION  L"v1.2.1"
 #define WM_APP_SHOW  (WM_APP + 1)
 #define WM_APP_TRAY  (WM_APP + 2)
 #define UI_W 780

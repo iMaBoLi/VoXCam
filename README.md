@@ -2,7 +2,7 @@
 
 Use your Android phone as a microphone for your Windows PC. Two small apps with one design. The only third-party code is [RNNoise](https://github.com/xiph/rnnoise) (v0.2, BSD licence) in `windows/rnnoise/`.
 
-**Download:** get `Voice.exe` and `Voice.apk` from [Releases](https://github.com/iMaBoLi/Voice/releases/latest). Use the same version of both.
+**Download:** get `Voice.exe` and `Voice.apk` from [Releases](https://github.com/iMaBoLi/Voice/releases/latest). Use the same version of both (1.2.1 does not connect to older versions).
 
 ## Features
 
@@ -10,11 +10,22 @@ Use your Android phone as a microphone for your Windows PC. Two small apps with 
 - Voice boost (Normal / Loud / Max): automatic gain, compressor, presence boost and a look-ahead limiter; as loud as possible without clipping.
 - Voice filters: deep, thin, chipmunk, monster, robot, radio and echo.
 - Ambient removal: only the voice close to the phone gets through.
+- Three output modes, chosen on either side: **Voice & calls**, **Speakers** or **Both**.
 - Mute from the phone screen, its notification, the PC window, the tray or `Ctrl+Alt+M`.
 - All of these stay in sync between the two apps.
 - Automatic discovery of the computer, live waveform, session timer, weak network warning.
 - Starts with Windows (in the tray); the phone can start the microphone when the app opens.
-- One big power button on both sides.
+- One big power button on both sides, animated controls and matching menus.
+
+## Output modes
+
+| Mode | Where the voice goes |
+|------|----------------------|
+| Voice & calls | Into the virtual cable. While the phone is connected, `CABLE Output` is made the default Windows microphone, so voice messages in Telegram Desktop and calls record it. Your own microphone is restored when the phone leaves, the mode changes or the app exits. |
+| Speakers | Out of the speakers (the Windows default, or the device you pick). Keep the phone away from them to avoid echo. |
+| Both | Both of the above. |
+
+An app that has a particular microphone selected in its own settings ignores the Windows default: choose *Default* or `CABLE Output` there.
 
 ## One-time setup: virtual audio cable
 
@@ -25,10 +36,10 @@ Windows only treats sound as a microphone if it comes from an audio driver. Writ
 
 ## Use
 
-1. Run `Voice.exe` from a folder where it can stay (it registers itself to start with Windows). If the firewall asks, choose **Allow**. The output should be `CABLE Input` (selected automatically). Closing the window keeps it in the tray; exit from the tray icon.
+1. Run `Voice.exe` from a folder where it can stay (it registers itself to start with Windows). If the firewall asks, choose **Allow**. The cable should be `CABLE Input` (selected automatically). Closing the window keeps it in the tray; exit from the tray icon.
 2. Put the phone and the PC on the same Wi-Fi. For a USB cable, turn on **USB tethering** on the phone.
 3. Install `Voice.apk` and tap the power button.
-4. In Discord, Zoom etc. choose **CABLE Output** as the microphone.
+4. Keep the **Voice & calls** mode. Apps set to the default microphone (Telegram Desktop) use it; in others choose **CABLE Output**.
 
 If the computer is not found, tap the *Computer* card on the phone and enter the IP address shown at the bottom of the Windows window.
 
@@ -47,5 +58,5 @@ Protocol: [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)
 
 ## Status
 
-- Tested on a build machine: audio from the phone's networking code to the Windows app's output (under Wine), noise removal on synthetic noise and speech, and both screens (Android rendered with Robolectric).
-- Not yet tested on a real phone or real Windows.
+- 1.2.1 has been checked by compiling and linking the Windows code, compiling the Android resources and Java code, and unit tests of the audio processing (noise, ambient removal, filters, limiter, jitter buffer, packets) and a run on computer-generated English speech with added noise.
+- Not yet run: neither app of 1.2.1 has been started, so the new screens, the output modes and the default-microphone switching are untested. Nothing has been tried on a real phone or real Windows.
