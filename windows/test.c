@@ -38,7 +38,7 @@ static void test_dsp(void) {
             double v = vowel((f * 480 + i) / 48000.0);
             pcm[i] = (int16_t)((talking ? v : 0) + noise(600));
         }
-        dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST, 0);
+        dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST, 0, FX_NONE);
         for (int i = 0; i < 480; i++) {
             if (f >= 300 && talking && abs(pcm[i]) > loudest) loudest = abs(pcm[i]);
             if (f >= 300 && f % 80 >= 75) { gap_energy += (double)pcm[i] * pcm[i]; gap_samples++; }
@@ -64,7 +64,7 @@ static void test_ambient(void) {
             double v = vowel((f * 480 + i) / 48000.0);
             pcm[i] = (int16_t)((talking ? v * volume : 0) + noise(20));
         }
-        dsp_process(&d, pcm, DSP_NORMAL, DSP_LOUDEST, 1);
+        dsp_process(&d, pcm, DSP_NORMAL, DSP_LOUDEST, 1, FX_NONE);
         for (int i = 0; i < 480; i++) {
             double e = (double)pcm[i] * pcm[i];
             assert(abs(pcm[i]) <= 32000);
@@ -76,6 +76,38 @@ static void test_ambient(void) {
            sqrt(near / (160 * 480)), sqrt(far / (200 * 480)));
     fflush(stdout);
     assert(sqrt(far / (200 * 480)) < sqrt(near / (160 * 480)) / 20);
+}
+
+/* Pitch filters must move a 500 Hz tone by their ratio; all filters stay in range. */
+static void test_fx(void) {
+    static Fx x;
+    static const float ratio[] = { 1, 0.78f, 1.3f, 1.7f, 0.62f };
+    for (int filter = FX_NONE; filter < FX_COUNT; filter++) {
+        fx_reset(&x, filter);
+        int crossings = 0;
+        double energy = 0;
+        float before = 0;
+        for (int f = 0; f < 100; f++) {
+            float s[480];
+            for (int i = 0; i < 480; i++)
+                /* the robot drones at 200 Hz, so it only passes its harmonics */
+                s[i] = (float)(8000 * sin(2 * 3.14159265 * (filter == FX_ROBOT ? 600 : 500) * (f * 480 + i) / 48000.0));
+            fx_process(&x, s, 480, filter);
+            for (int i = 0; i < 480; i++) {
+                assert(isfinite(s[i]) && fabsf(s[i]) < 32768);
+                if (f >= 50) {
+                    energy += s[i] * s[i];
+                    crossings += before < 0 && s[i] >= 0;
+                    before = s[i];
+                }
+            }
+        }
+        double rms = sqrt(energy / 24000), hz = crossings * 2;
+        printf("filter %d: rms %.0f, %.0f Hz\n", filter, rms, hz);
+        fflush(stdout);
+        assert(rms > 500);
+        if (filter >= FX_DEEP && filter <= FX_MONSTER) assert(fabs(hz - 500 * ratio[filter]) < 30);
+    }
 }
 
 int main(void) {
@@ -99,7 +131,7 @@ int main(void) {
     while (j.count) jb_pop(&j, out, 480);
     assert(!j.playing);
 
-    uint8_t p[VM_AUDIO_SIZE] = { 'V', 'M', 3, VM_AUDIO, 0x34, 0x12 };
+    uint8_t p[VM_AUDIO_SIZE] = { 'V', 'M', VM_VERSION, VM_AUDIO, 0x34, 0x12 };
     uint16_t seq;
     assert(vm_parse(p, sizeof p, &seq) == VM_AUDIO && seq == 0x1234);
     assert(!vm_parse(p, 100, &seq));
@@ -108,6 +140,7 @@ int main(void) {
     assert(vm_seq_is_new(0, 30000));                 /* sender restarted */
     test_dsp();
     test_ambient();
+    test_fx();
     puts("ok");
     return 0;
 }

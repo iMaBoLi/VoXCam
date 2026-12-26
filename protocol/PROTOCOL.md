@@ -1,6 +1,6 @@
-# Protocol v3 (UDP, port 50005)
+# Protocol v4 (UDP, port 50005)
 
-6-byte header: `'V' 'M'`, version (`3`), type (1 byte), sequence number (uint16, little-endian).
+6-byte header: `'V' 'M'`, version (`4`), type (1 byte), sequence number (uint16, little-endian).
 
 | Type | Direction | Payload |
 |------|-----------|---------|
@@ -12,11 +12,14 @@
 | 6 BYE      | phone → PC | empty; the phone stopped |
 | 7 SET      | phone → PC | key, value |
 
-**State** is 4 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal, 1 loud, 2 max),
-lost audio packets in percent.
+**State** is 7 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal,
+1 loud, 2 max), lost audio packets in percent, ambient removal (0/1), voice filter (0 none,
+1 deep, 2 thin, 3 chipmunk, 4 monster, 5 robot, 6 radio, 7 echo), output mode (0 microphone,
+1 speakers, 2 both).
 
-**SET keys:** `1` mute (0/1), `2` noise removal, `3` voice boost. The phone repeats a SET with every HELLO
-until STATUS shows the new value. The settings live on the PC, so both apps always show the same.
+**SET keys:** `1` mute (0/1), `2` noise removal, `3` voice boost, `4` ambient removal, `5` voice
+filter, `6` output mode. The phone repeats a SET with every HELLO until STATUS shows the new
+value. The settings live on the PC, so both apps always show the same.
 
 Flags: `1` the PC app is switched on, `2` an output device is open, `4` busy with another phone, `8` muted.
 

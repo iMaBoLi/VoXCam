@@ -35,7 +35,7 @@ public class MicService extends Service {
     static volatile String computer;
     static volatile float level;
     static volatile boolean muted;
-    static volatile int noise, boost, loss;
+    static volatile int noise, boost, loss, ambient, filter, mode;
     /** elapsedRealtime when audio first flowed, 0 before that. */
     static volatile long since;
 
@@ -122,7 +122,10 @@ public class MicService extends Service {
                 .build();
     }
 
-    /** A recorder with the phone's own noise and echo removal, if it was asked for. */
+    /**
+     * The computer removes noise, so the raw microphone sounds best. To remove ambient
+     * sound, the phone's call mode helps: it uses all microphones to focus on the voice.
+     */
     private static final class Mic {
         final AudioRecord record;
         final boolean clean;
@@ -171,7 +174,7 @@ public class MicService extends Service {
         }
         try (Link link = new Link(Build.MODEL, wanted, initial, fixed)) {
             if (failed) throw new IllegalArgumentException("bad address");
-            mic = new Mic(true);
+            mic = new Mic(false);
 
             byte[] out = new byte[Protocol.HEADER + Protocol.SAMPLES * 2];
             boolean confirmed = false;
@@ -198,11 +201,14 @@ public class MicService extends Service {
                     confirmed = true;
                     if (since == 0) since = now;
                 }
-                noise = link.noise();
-                boost = link.boost();
+                noise = link.get(Protocol.KEY_NOISE);
+                boost = link.get(Protocol.KEY_BOOST);
+                ambient = link.get(Protocol.KEY_AMBIENT);
+                filter = link.get(Protocol.KEY_FILTER);
+                mode = link.get(Protocol.KEY_MODE);
                 loss = link.loss();
-                if (confirmed && mic.clean != (noise != 0)) {   // noise removal switched
-                    boolean clean = noise != 0;
+                if (confirmed && mic.clean != (ambient != 0)) {   // ambient removal switched
+                    boolean clean = ambient != 0;
                     mic.release();
                     mic = null;
                     mic = new Mic(clean);

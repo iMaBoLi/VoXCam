@@ -53,6 +53,7 @@ static volatile LONG muted;             /* from either side; not saved */
 static volatile LONG loss;              /* lost audio packets, percent */
 static volatile DWORD session_start;
 static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
+static volatile LONG ambient, voice_filter, output_mode;
 static Dsp dsp;                         /* network thread only */
 static wchar_t phone_name[VM_NAME_MAX + 1];
 
@@ -101,6 +102,12 @@ static void apply(int key, int value) {
     } else if (value >= 0 && value <= 2 && key == VM_KEY_BOOST) {
         boost_level = value;
         save_dword(L"Boost", value);
+    } else if (key == VM_KEY_AMBIENT) {
+        ambient = value != 0;
+        save_dword(L"Ambient", ambient);
+    } else if (value >= 0 && value < FX_COUNT && key == VM_KEY_FILTER) {
+        voice_filter = value;
+        save_dword(L"Filter", value);
     }
 }
 
@@ -284,6 +291,9 @@ static void reply(SOCKET s, const struct sockaddr_in *to, int type, int flags) {
     p[VM_HEADER + 1] = (uint8_t)noise_level;
     p[VM_HEADER + 2] = (uint8_t)boost_level;
     p[VM_HEADER + 3] = (uint8_t)loss;
+    p[VM_HEADER + 4] = (uint8_t)ambient;
+    p[VM_HEADER + 5] = (uint8_t)voice_filter;
+    p[VM_HEADER + 6] = (uint8_t)output_mode;
     int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)p + VM_HEADER + VM_STATE,
                                 VM_NAME_MAX * 3, NULL, NULL);
     sendto(s, (char *)p, VM_HEADER + VM_STATE + (n ? n - 1 : 0), 0, (const struct sockaddr *)to, sizeof *to);
@@ -361,7 +371,7 @@ static unsigned __stdcall net_thread(void *arg) {
         int16_t samples[VM_SAMPLES];
         int max = 0;
         memcpy(samples, p + VM_HEADER, sizeof samples);
-        dsp_process(&dsp, samples, noise_level, boost_level, 0);
+        dsp_process(&dsp, samples, noise_level, boost_level, ambient, voice_filter);
         for (int i = 0; i < VM_SAMPLES; i++) {
             int v = samples[i] < 0 ? -samples[i] : samples[i];
             if (v > max) max = v;
@@ -411,6 +421,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     enabled = load_dword(L"Enabled", 1);
     noise_level = load_dword(L"Noise", DSP_MAX) % 3;
     boost_level = load_dword(L"Boost", DSP_LOUDEST) % 3;
+    ambient = load_dword(L"Ambient", 0) != 0;
+    voice_filter = load_dword(L"Filter", FX_NONE) % FX_COUNT;
     auto_select();
 
     _beginthreadex(NULL, 0, audio_thread, NULL, 0, NULL);

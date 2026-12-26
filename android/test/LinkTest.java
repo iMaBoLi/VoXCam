@@ -46,7 +46,7 @@ public class LinkTest {
                 next += 10;
                 Thread.sleep(Math.max(0, next - System.currentTimeMillis()));
             }
-            System.out.println("noise " + link.noise() + " boost " + link.boost() + " loss " + link.loss());
+            System.out.println("noise " + link.get(Protocol.KEY_NOISE) + " boost " + link.get(Protocol.KEY_BOOST) + " loss " + link.loss());
         }
     }
 }

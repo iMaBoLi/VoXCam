@@ -36,9 +36,11 @@ final class Link implements Closeable {
     private final byte[] in = new byte[512];
     private String computer;
     private InetAddress target;
-    private int flags, seq, noise, boost, loss;
+    private int flags, seq, loss;
+    // the settings the computer reported, by Protocol.KEY_*
+    private final int[] reported = new int[Protocol.KEYS];
     // changes asked for here that the computer has not confirmed yet; -1 = none
-    private final int[] wanted = {-1, -1, -1, -1};
+    private final int[] wanted = {-1, -1, -1, -1, -1, -1, -1};
     private long lastHello, lastSearch, lastStatus;
 
     /**
@@ -88,12 +90,16 @@ final class Link implements Closeable {
             String name = name(in, n);
             if (status && p.getAddress().equals(target)) {
                 flags = in[Protocol.HEADER];
-                noise = in[Protocol.HEADER + 1];
-                boost = in[Protocol.HEADER + 2];
+                reported[Protocol.KEY_MUTE] = (flags & Protocol.MUTED) != 0 ? 1 : 0;
+                reported[Protocol.KEY_NOISE] = in[Protocol.HEADER + 1];
+                reported[Protocol.KEY_BOOST] = in[Protocol.HEADER + 2];
                 loss = in[Protocol.HEADER + 3];
-                if (wanted[Protocol.KEY_MUTE] == ((flags & Protocol.MUTED) != 0 ? 1 : 0)) wanted[Protocol.KEY_MUTE] = -1;
-                if (wanted[Protocol.KEY_NOISE] == noise) wanted[Protocol.KEY_NOISE] = -1;
-                if (wanted[Protocol.KEY_BOOST] == boost) wanted[Protocol.KEY_BOOST] = -1;
+                reported[Protocol.KEY_AMBIENT] = in[Protocol.HEADER + 4];
+                reported[Protocol.KEY_FILTER] = in[Protocol.HEADER + 5];
+                reported[Protocol.KEY_MODE] = in[Protocol.HEADER + 6];
+                for (int key = 1; key < Protocol.KEYS; key++) {
+                    if (wanted[key] == reported[key]) wanted[key] = -1;
+                }
                 computer = name;
                 lastStatus = now;
             } else if (!status && !fixed && lost && (computer == null || computer.equals(name))) {
@@ -127,19 +133,13 @@ final class Link implements Closeable {
         send(p, target);
     }
 
+    /** A setting (Protocol.KEY_*): what was asked for here, else what the computer says. */
+    int get(int key) {
+        return wanted[key] >= 0 ? wanted[key] : reported[key];
+    }
+
     boolean muted() {
-        int w = wanted[Protocol.KEY_MUTE];
-        return w >= 0 ? w == 1 : (flags & Protocol.MUTED) != 0;
-    }
-
-    int noise() {
-        int w = wanted[Protocol.KEY_NOISE];
-        return w >= 0 ? w : noise;
-    }
-
-    int boost() {
-        int w = wanted[Protocol.KEY_BOOST];
-        return w >= 0 ? w : boost;
+        return get(Protocol.KEY_MUTE) == 1;
     }
 
     int loss() {

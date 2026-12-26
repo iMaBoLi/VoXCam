@@ -2,7 +2,7 @@
    1. RNNoise, a small neural network (rnnoise/, BSD licence), separates the voice from noise,
    2. a gate driven by the same network silences everything between words,
    3. optional ambient removal: only the voice close to the phone gets through,
-   4. a low cut and a presence boost for clarity,
+   4. a low cut and a presence boost for clarity, and the chosen voice filter (fx.h),
    5. automatic gain, a compressor and a look-ahead limiter: as loud as possible without
       clipping (the limiter adds 5 ms of delay). */
 #ifndef DSP_H
@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 #include "rnnoise/rnnoise.h"
+#include "fx.h"
 
 #define DSP_HOP 480
 #define DSP_LOOK 240                /* limiter look-ahead, 5 ms */
@@ -19,40 +20,16 @@
 enum { DSP_OFF, DSP_NORMAL, DSP_MAX };          /* noise removal */
 enum { DSP_SOFT, DSP_LOUD, DSP_LOUDEST };       /* voice boost */
 
-typedef struct { float b0, b1, b2, a1, a2, z1, z2; } Biquad;
-
 typedef struct {
     DenoiseState *rnn;
     Biquad lowcut, presence;
+    Fx fx;
     float gate, envelope, gain;
     float closest;                  /* loudness of the closest speaker */
     float level;                    /* compressor's level follower */
     float delay[DSP_LOOK], limit, fall, aim;
     int hang, at, hold;
 } Dsp;
-
-/* Filters from the Audio EQ Cookbook (R. Bristow-Johnson). */
-static Biquad dsp_highpass(float hz, float q) {
-    float w = 2 * 3.14159265f * hz / 48000, alpha = sinf(w) / (2 * q), c = cosf(w), a0 = 1 + alpha;
-    Biquad f = { (1 + c) / 2 / a0, -(1 + c) / a0, (1 + c) / 2 / a0,
-                 -2 * c / a0, (1 - alpha) / a0, 0, 0 };
-    return f;
-}
-
-static Biquad dsp_peaking(float hz, float q, float db) {
-    float w = 2 * 3.14159265f * hz / 48000, alpha = sinf(w) / (2 * q), c = cosf(w);
-    float a = powf(10, db / 40), a0 = 1 + alpha / a;
-    Biquad f = { (1 + alpha * a) / a0, -2 * c / a0, (1 - alpha * a) / a0,
-                 -2 * c / a0, (1 - alpha / a) / a0, 0, 0 };
-    return f;
-}
-
-static float dsp_biquad(Biquad *f, float x) {
-    float y = f->b0 * x + f->z1;
-    f->z1 = f->b1 * x - f->a1 * y + f->z2;
-    f->z2 = f->b2 * x - f->a2 * y;
-    return y;
-}
 
 /* Turns peaks down before they arrive, so nothing is ever clipped. */
 static float dsp_limit(Dsp *d, float x) {
@@ -89,13 +66,14 @@ static void dsp_reset(Dsp *d) {
     d->envelope = 6000;
     d->gain = 1;
     d->limit = d->aim = 1;
-    d->lowcut = dsp_highpass(85, 0.707f);
-    d->presence = dsp_peaking(3200, 0.8f, 3.5f);
+    d->lowcut = fx_pass(85, 0.707f, 1);
+    fx_reset(&d->fx, FX_NONE);
+    d->presence = fx_peaking(3200, 0.8f, 3.5f);
 }
 
 /* Processes DSP_HOP samples in place. */
 static void dsp_process(Dsp *d, int16_t *pcm, int noise_level, int boost_level,
-                        int ambient) {
+                        int ambient, int filter) {
     static const float closed[] = { 1, 0.15f, 0.0f };   /* gate between words */
     static const float opens[] = { 0, 0.5f, 0.65f };    /* how sure it is a voice */
     static const float target[] = { 14000, 26000, 30000 };
@@ -103,7 +81,7 @@ static void dsp_process(Dsp *d, int16_t *pcm, int noise_level, int boost_level,
     static const float ratio[] = { 1.5f, 2.5f, 4.0f };  /* compressor */
     float in[DSP_HOP], out[DSP_HOP];
 
-    for (int i = 0; i < DSP_HOP; i++) in[i] = dsp_biquad(&d->lowcut, pcm[i]);
+    for (int i = 0; i < DSP_HOP; i++) in[i] = fx_biquad(&d->lowcut, pcm[i]);
     /* Its output is one frame late, so the gate below opens before the word starts. */
     float voice = rnnoise_process_frame(d->rnn, out, in);
     if (noise_level == DSP_OFF) memcpy(out, in, sizeof out);
@@ -138,12 +116,16 @@ static void dsp_process(Dsp *d, int16_t *pcm, int noise_level, int boost_level,
     float gain_before = d->gain;
     d->gain += (wanted - d->gain) * (wanted < d->gain ? 0.5f : 0.05f);
 
+    /* gate first, so that echo tails outlive it */
+    for (int i = 0; i < DSP_HOP; i++)
+        out[i] *= gate_before + (d->gate - gate_before) * (i + 1) / (float)DSP_HOP;
+    fx_process(&d->fx, out, DSP_HOP, filter);
+
     float slope = 1 - 1 / ratio[boost_level];
     float makeup = powf(3, slope);      /* gives back what compression takes */
     for (int i = 0; i < DSP_HOP; i++) {
         float t = (i + 1) / (float)DSP_HOP;
-        float x = dsp_biquad(&d->presence, out[i]) * (gain_before + (d->gain - gain_before) * t)
-                  * (gate_before + (d->gate - gate_before) * t);
+        float x = fx_biquad(&d->presence, out[i]) * (gain_before + (d->gain - gain_before) * t);
         float a = fabsf(x);
         d->level += (a - d->level) * (a > d->level ? 0.004f : 0.00025f);
         if (d->level > 10000) x *= powf(10000 / d->level, slope);
