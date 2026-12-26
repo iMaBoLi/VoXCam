@@ -4,14 +4,17 @@
 #include <stdint.h>
 
 #define VM_PORT    50005
+#define VM_VERSION 2
 #define VM_HEADER  6
 #define VM_SAMPLES 480
 #define VM_AUDIO_SIZE (VM_HEADER + VM_SAMPLES * 2)
-enum { VM_AUDIO = 1, VM_DISCOVER = 2, VM_OFFER = 3, VM_ACK = 4 };
+#define VM_NAME_MAX 63
+enum { VM_AUDIO = 1, VM_DISCOVER, VM_OFFER, VM_HELLO, VM_STATUS, VM_BYE };
+enum { VM_ON = 1, VM_READY = 2, VM_BUSY = 4 };
 
 /* Returns the packet type, or 0 if the packet is not valid. */
 static int vm_parse(const uint8_t *p, int len, uint16_t *seq) {
-    if (len < VM_HEADER || p[0] != 'V' || p[1] != 'M' || p[2] != 1) return 0;
+    if (len < VM_HEADER || p[0] != 'V' || p[1] != 'M' || p[2] != VM_VERSION) return 0;
     if (p[3] == VM_AUDIO && len != VM_AUDIO_SIZE) return 0;
     *seq = (uint16_t)(p[4] | p[5] << 8);
     return p[3];

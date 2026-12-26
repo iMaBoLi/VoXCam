@@ -1,5 +1,6 @@
 *.exe
 *.o
+__pycache__/
 *.apk
 build/
 .gradle/
