@@ -1,12 +1,12 @@
 # Voice
 
-Use your Android phone as a microphone for your Windows PC. Two tiny apps with one design and no third-party libraries.
+Use your Android phone as a microphone for your Windows PC. Two small apps with one design. The only third-party code is [RNNoise](https://github.com/xiph/rnnoise) (v0.2, BSD licence) in `windows/rnnoise/`.
 
 **Download:** get `Voice.exe` and `Voice.apk` from [Releases](https://github.com/iMaBoLi/Voice/releases/latest). Use the same version of both.
 
 ## Features
 
-- Noise removal (Off / Normal / Max): steady noise is filtered out and the pauses are silent.
+- AI noise removal (Off / Normal / Max) with RNNoise: fans, hiss, traffic and keyboard are filtered out, pauses are silent.
 - Voice boost (Normal / Loud / Max) with automatic gain and a limiter.
 - Mute from the phone screen, its notification, the PC window, the tray or `Ctrl+Alt+M`.
 - All of these stay in sync between the two apps.
@@ -34,7 +34,7 @@ Audio is not encrypted: use it only on networks you trust.
 
 ## Build
 
-- Windows: `windows/build.sh` (MinGW-w64). Unit tests: `gcc windows/test.c -o test -lm && ./test`
+- Windows: `windows/build.sh` (MinGW-w64). Unit tests: `gcc -O2 windows/test.c windows/rnnoise/*.c -o test -lm && ./test`
 - Android: `android/build.sh` (no Gradle needed; variables are described in the file), or open `android/` in Android Studio.
 - Phone networking against a running `Voice.exe`: see `android/test/LinkTest.java`.
 - Icons of both apps: `tools/make_icons.py` (needs Pillow).

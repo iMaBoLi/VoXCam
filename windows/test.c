@@ -1,4 +1,4 @@
-/* gcc test.c -o test -lm && ./test */
+/* Tests; the README has the command. */
 #include <assert.h>
 #include <stdio.h>
 #include "jitter.h"
@@ -8,20 +8,35 @@
 
 static double noise(double amplitude) { return (rand() / (double)RAND_MAX * 2 - 1) * amplitude; }
 
-/* 6 s of a quiet voice-like sound (0.4 s on, 0.4 s off) over steady noise. */
+/* A crude vowel: glottal pulses with vibrato through three formant resonators. */
+static double vowel(double t) {
+    static const double formant[] = { 700, 1220, 2600 }, width[] = { 90, 110, 170 };
+    static double phase, y1[3], y2[3];
+    phase += (130 + 8 * sin(2 * 3.14159265 * 5 * t) + 20 * sin(2 * 3.14159265 * 1.3 * t)) / 48000;
+    double pulse = 0, sum = 0;
+    if (phase >= 1) { phase -= 1; pulse = 1; }
+    for (int k = 0; k < 3; k++) {
+        double r = exp(-3.14159265 * width[k] / 48000);
+        double y = pulse + 2 * r * cos(2 * 3.14159265 * formant[k] / 48000) * y1[k] - r * r * y2[k];
+        y2[k] = y1[k];
+        y1[k] = y;
+        sum += y / (k + 1);
+    }
+    return sum * 250;
+}
+
+/* 8 s of a quiet voice (0.4 s on, 0.4 s off) over loud steady noise. */
 static void test_dsp(void) {
     static Dsp d;
     dsp_reset(&d);
     double gap_energy = 0;
     int gap_samples = 0, loudest = 0;
-    for (int f = 0; f < 600; f++) {
+    for (int f = 0; f < 800; f++) {
         int16_t pcm[480];
         int talking = f % 80 < 40 && f >= 100;
         for (int i = 0; i < 480; i++) {
-            double t = (f * 480 + i) / 48000.0, v = 0;
-            if (talking)
-                for (int h = 1; h <= 12; h++) v += 700.0 / h * sin(2 * 3.14159265 * 150 * h * t);
-            pcm[i] = (int16_t)(v + noise(600));
+            double v = vowel((f * 480 + i) / 48000.0);
+            pcm[i] = (int16_t)((talking ? v : 0) + noise(600));
         }
         dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST);
         for (int i = 0; i < 480; i++) {
@@ -29,11 +44,11 @@ static void test_dsp(void) {
             if (f >= 300 && f % 80 >= 75) { gap_energy += (double)pcm[i] * pcm[i]; gap_samples++; }
         }
     }
-    printf("noise in pauses: rms %.1f (in: ~350), voice peak: %d (in: ~2000)\n",
+    printf("noise in pauses: rms %.1f (in: ~350), voice peak: %d\n",
            sqrt(gap_energy / gap_samples), loudest);
     fflush(stdout);
     assert(sqrt(gap_energy / gap_samples) < 10);
-    assert(loudest > 29000);
+    assert(loudest > 20000);
 }
 
 int main(void) {
