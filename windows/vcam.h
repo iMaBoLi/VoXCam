@@ -5,7 +5,7 @@
      Camera app needs.
    Included once by video.h. */
 #include "mfcam/shared.h"
-#define VCAM_VERSION 2          /* raise to make the app install again */
+#define VCAM_VERSION 3          /* raise to make the app install again */
 typedef struct {
     DWORD max_size;
     int width, height, stride, format, resize, mirror, timeout;
@@ -68,13 +68,30 @@ static HANDLE mf_mapping;
 static VcamFrame *mf_frame;
 
 /* The memory exists while an app uses the Media Foundation camera. */
-static void vcam_send_mf(const uint32_t *pixels, int w, int h) {
+static int vcam_open_mf(void) {
     if (!mf_frame) {
         if (!mf_mapping) mf_mapping = OpenFileMappingW(FILE_MAP_WRITE, FALSE, VCAM_MEMORY);
         if (mf_mapping) mf_frame = MapViewOfFile(mf_mapping, FILE_MAP_WRITE, 0, 0, 0);
-        if (!mf_frame) return;
     }
-    if (w > VCAM_MAX_W || h > VCAM_MAX_H) return;    /* a portrait 4K picture */
+    return mf_frame != NULL;
+}
+
+/* True while an app is reading either camera. */
+static int vcam_wanted(void) {
+    static DWORD last;
+    static int seen;
+    DWORD now = GetTickCount();
+    if ((vcam_open() && WaitForSingleObject(vcam_want, 0) == WAIT_OBJECT_0) ||
+        (vcam_open_mf() && now - mf_frame->wanted < 2000)) {
+        last = now;
+        seen = 1;
+    }
+    return seen && now - last < 2000;
+}
+
+static void vcam_send_mf(const uint32_t *pixels, int w, int h) {
+    if (!vcam_open_mf()) return;
+    if ((size_t)w * h > (size_t)VCAM_MAX_W * VCAM_MAX_H) return;
     memcpy(mf_frame->pixels, pixels, (size_t)w * h * 4);
     mf_frame->width = w;
     mf_frame->height = h;
@@ -138,7 +155,7 @@ static int vcam_install(HWND owner) {
         SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, files))
         return 0;
     static const wchar_t *const names[] = {
-        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF.dll" };
+        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF3.dll" };
     for (int i = 0; i < 3; i++) {
         swprintf(path[i], MAX_PATH + 32, L"%ls%ls", temp, names[i]);
         if (!vcam_extract(101 + i, path[i])) return 0;
@@ -150,7 +167,7 @@ static int vcam_install(HWND owner) {
              L" & copy /y \"%ls\" \"%ls\\VoXCam\\\""
              L" & regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter32.dll\" \"/i:UnityCaptureName=VoXCam\""
              L" && regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter64.dll\" \"/i:UnityCaptureName=VoXCam\""
-             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF.dll\"\"",
+             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF3.dll\"\"",
              files, files, path[0], files, path[1], files, path[2], files, files, files, files);
     SHELLEXECUTEINFOW run = { .cbSize = sizeof run, .fMask = SEE_MASK_NOCLOSEPROCESS, .hwnd = owner,
                               .lpVerb = L"runas", .lpFile = cmd, .lpParameters = arguments,

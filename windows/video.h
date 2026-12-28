@@ -183,6 +183,17 @@ static void video_sync(void) {
         video_fps = (LONG)(InterlockedExchange(&frames_shown, 0) * 1000 / passed);
         last = now;
     }
+    /* an app opened the camera: turn the phone's on, and off again afterwards */
+    static int was_wanted, turned_on;
+    int wanted = phone_connected() && vcam_wanted();
+    if (wanted && !was_wanted && !extra[VM_KEY_CAMERA]) {
+        apply(VM_KEY_CAMERA, 1);
+        turned_on = 1;
+    } else if (!wanted && was_wanted && turned_on) {
+        apply(VM_KEY_CAMERA, 0);
+        turned_on = 0;
+    }
+    was_wanted = wanted;
     if (!(enabled && extra[VM_KEY_CAMERA] && phone_connected()) && (frame || recording)) {
         video_clear();
         recording = 0;

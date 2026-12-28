@@ -94,10 +94,11 @@ static void open_memory(Camera *c) {
 static void draw(Camera *c, BYTE *to, LONG pitch) {
     int w = c->width, h = c->height, sw = 0, sh = 0;
     VcamFrame *f = c->frame;
+    if (f) f->wanted = GetTickCount();
     if (f && c->picture && GetTickCount() - f->tick < 2000) {
         sw = f->width;
         sh = f->height;
-        if (sw > 0 && sh > 0 && sw <= VCAM_MAX_W && sh <= VCAM_MAX_H)
+        if (sw > 0 && sh > 0 && (size_t)sw * sh <= (size_t)VCAM_MAX_W * VCAM_MAX_H)
             memcpy(c->picture, f->pixels, (size_t)sw * sh * 4);
         else
             sw = sh = 0;

@@ -9,6 +9,7 @@
 typedef struct {
     LONG width, height;
     DWORD tick;                 /* GetTickCount() of the picture */
+    DWORD wanted;               /* GetTickCount() of the camera's last request */
     uint32_t pixels[];          /* top-down BGRX */
 } VcamFrame;
 
