@@ -34,7 +34,8 @@ static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Settings"
 /* ---- the controls ------------------------------------------------------- */
 
 enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
-enum { UI_STARTUP = 100, UI_CABLE, UI_USB };          /* settings of this window only */
+enum { UI_STARTUP = 100, UI_CABLE, UI_USB, UI_MIRROR, UI_TOPMOST, UI_ROTATE, UI_SNAPSHOT,
+       UI_FULLSCREEN };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -51,6 +52,12 @@ static const wchar_t *const filter_names[] = {
     L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo",
     L"Megaphone", L"Cave", L"Alien" };
 static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
+static const wchar_t *const facing_names[] = { L"Back", L"Front" };
+static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
+static const wchar_t *const off_on[] = { L"Off", L"On" };
+static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
+static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
+static const wchar_t *const fullscreen_hint[] = { L"Or double-click the video" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
@@ -66,6 +73,15 @@ static const Control controls[] = {
     { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 136, L"VOICE FILTER", filter_names, FX_COUNT },
     { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
       (const wchar_t *const[]){ L"Live video from the phone, in its own window" }, 1 },
+    { TAB_CAMERA, SEG, VM_KEY_FACING, 340, 130, 246, 64, L"LENS", facing_names, 2 },
+    { TAB_CAMERA, SEG, VM_KEY_ZOOM, 594, 130, 246, 64, L"ZOOM", zoom_names, 3 },
+    { TAB_CAMERA, SEG, VM_KEY_TORCH, 340, 202, 246, 64, L"TORCH", off_on, 2 },
+    { TAB_CAMERA, SEG, UI_MIRROR, 594, 202, 246, 64, L"MIRROR", off_on, 2 },
+    { TAB_CAMERA, BUTTON, UI_ROTATE, 340, 418, 246, 52, L"Rotate", rotate_hint, 1 },
+    { TAB_CAMERA, BUTTON, UI_SNAPSHOT, 594, 418, 246, 52, L"Snapshot", snapshot_hint, 1 },
+    { TAB_CAMERA, BUTTON, UI_FULLSCREEN, 340, 478, 246, 52, L"Fullscreen", fullscreen_hint, 1 },
+    { TAB_CAMERA, SWITCH, UI_TOPMOST, 594, 478, 246, 52, L"Always on top",
+      (const wchar_t *const[]){ L"Video window" }, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_USB, 340, 190, 500, 52, L"USB cable", cable_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
@@ -148,6 +164,8 @@ static int value_of(int key) {
     case VM_KEY_AMBIENT: return ambient != 0;
     case VM_KEY_FILTER: return voice_filter;
     case UI_STARTUP: return starts_with_windows;
+    case UI_MIRROR: return mirror;
+    case UI_TOPMOST: return on_top;
     }
     return key >= VM_KEY_CAMERA && key < VM_KEYS ? extra[key] : 0;
 }
@@ -775,6 +793,19 @@ static void click(int id) {
         const Control *c = &controls[id / 32 - 1];
         if (c->kind == DEVICE) choose_output(c->key, rect_of(id));
         else if (c->key == UI_STARTUP) toggle_autostart();
+        else if (c->key == UI_MIRROR) save_dword(L"Mirror", mirror = id % 32);
+        else if (c->key == UI_ROTATE) save_dword(L"Turns", turns = (turns + 1) & 3);
+        else if (c->key == UI_SNAPSHOT) video_snapshot();
+        else if (c->key == UI_FULLSCREEN) {
+            if (frame) {
+                ShowWindow(video_window, SW_SHOW);
+                SetForegroundWindow(video_window);
+                video_fullscreen(video_window);
+            }
+        } else if (c->key == UI_TOPMOST) {
+            save_dword(L"OnTop", on_top = !on_top);
+            video_topmost();
+        }
         else if (c->key == UI_USB)
             ShellExecuteW(window, L"open", L"https://developer.android.com/tools/releases/platform-tools",
                           NULL, NULL, SW_SHOWNORMAL);

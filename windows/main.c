@@ -16,6 +16,7 @@
 #include <audioclient.h>
 #include <iphlpapi.h>
 #include <shellapi.h>
+#include <shlobj.h>
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <functiondiscoverykeys_devpkey.h>
@@ -619,7 +620,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
 
     for (int i = 0; i < SINKS; i++)
         _beginthreadex(NULL, 0, audio_thread, (void *)(INT_PTR)i, 0, NULL);
+    mirror = load_dword(L"Mirror", 0) != 0;
+    turns = load_dword(L"Turns", 0) & 3;
+    on_top = load_dword(L"OnTop", 0) != 0;
     video_init(inst);
+    video_topmost();
     SOCKET video = listen_tcp(VM_VIDEO_PORT);
     if (video != INVALID_SOCKET)
         _beginthreadex(NULL, 0, video_thread, (void *)(UINT_PTR)video, 0, NULL);

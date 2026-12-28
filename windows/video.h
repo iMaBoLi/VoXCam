@@ -200,6 +200,33 @@ static void video_init(HINSTANCE inst) {
                                  CW_USEDEFAULT, CW_USEDEFAULT, 960, 580, NULL, NULL, inst, NULL);
 }
 
+static void video_topmost(void) {
+    SetWindowPos(video_window, on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+/* The current picture as a JPEG in Pictures\VoXCam. */
+static void video_snapshot(void) {
+    static const GUID jpeg_encoder =
+        { 0x557cf401, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
+    wchar_t folder[MAX_PATH], path[MAX_PATH + 64];
+    SYSTEMTIME t;
+    GpBitmap *bitmap = NULL;
+    if (SHGetFolderPathW(NULL, CSIDL_MYPICTURES, NULL, 0, folder)) return;
+    wcsncat(folder, L"\\VoXCam", MAX_PATH - wcslen(folder) - 1);
+    CreateDirectoryW(folder, NULL);
+    GetLocalTime(&t);
+    swprintf(path, MAX_PATH + 64, L"%ls\\VoXCam-%04d%02d%02d-%02d%02d%02d-%03d.jpg", folder, t.wYear,
+             t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    EnterCriticalSection(&video_lock);
+    if (frame && !GdipCreateBitmapFromScan0(frame_w, frame_h, frame_w * 4, PixelFormat32bppRGB,
+                                            (BYTE *)frame, &bitmap)) {
+        GdipSaveImageToFile((GpImage *)bitmap, path, &jpeg_encoder, NULL);
+        GdipDisposeImage((GpImage *)bitmap);
+    }
+    LeaveCriticalSection(&video_lock);
+}
+
 /* Called regularly by the UI: shows the window while there is a picture. */
 static void video_sync(void) {
     int want = enabled && extra[VM_KEY_CAMERA] && phone_connected();
