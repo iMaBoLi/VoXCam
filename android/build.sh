@@ -17,7 +17,7 @@ sed 's/<manifest /<manifest package="io.github.imaboli.voxcam" /' $M/AndroidMani
     --min-sdk-version 23 --target-sdk-version 34 --version-code 1 --version-name 1.0.0 \
     --java build/gen -o build/unsigned.apk build/res.zip
 javac -Xlint:-options -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_JAR" \
-    -d build/classes build/gen/io/github/imaboli/voice/R.java $M/java/io/github/imaboli/voice/*.java
+    -d build/classes build/gen/io/github/imaboli/voxcam/R.java $M/java/io/github/imaboli/voxcam/*.java
 "$BUILD_TOOLS/d8" --release --min-api 23 --lib "$ANDROID_JAR" --output build/dex \
     $(find build/classes -name '*.class')
 (cd build/dex && zip -q ../unsigned.apk classes.dex)

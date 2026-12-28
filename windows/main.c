@@ -448,13 +448,13 @@ static void reply(const Peer *to, int type, int flags) {
     for (int key = VM_KEY_CAMERA; key < VM_KEYS; key++) p[VM_HEADER + key] = (uint8_t)extra[key];
     int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)p + VM_HEADER + VM_STATE,
                                 VM_NAME_MAX * 3, NULL, NULL);
-    int size = VM_HEADER + VM_STATE + (n ? n - 1 : 0);
+    int length = VM_HEADER + VM_STATE + (n ? n - 1 : 0);
     if (to->tcp) {
-        buffer[0] = (uint8_t)size;
-        buffer[1] = (uint8_t)(size >> 8);
-        send(to->s, (char *)buffer, size + 2, 0);
+        buffer[0] = (uint8_t)length;
+        buffer[1] = (uint8_t)(length >> 8);
+        send(to->s, (char *)buffer, length + 2, 0);
     } else {
-        sendto(to->s, (char *)p, size, 0, (const struct sockaddr *)&to->addr, sizeof to->addr);
+        sendto(to->s, (char *)p, length, 0, (const struct sockaddr *)&to->addr, sizeof to->addr);
     }
 }
 
