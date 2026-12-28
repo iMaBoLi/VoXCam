@@ -54,6 +54,9 @@ static const wchar_t *const filter_names[] = {
 static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
 static const wchar_t *const facing_names[] = { L"Back", L"Front" };
 static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
+static const wchar_t *const res_names[] = { L"480p", L"720p HD", L"1080p FHD" };
+static const wchar_t *const fps_names[] = { L"15 fps", L"30 fps", L"60 fps" };
+static const wchar_t *const quality_names[] = { L"Low", L"Medium", L"High" };
 static const wchar_t *const off_on[] = { L"Off", L"On" };
 static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
 static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
@@ -77,6 +80,9 @@ static const Control controls[] = {
     { TAB_CAMERA, SEG, VM_KEY_ZOOM, 594, 130, 246, 64, L"ZOOM", zoom_names, 3 },
     { TAB_CAMERA, SEG, VM_KEY_TORCH, 340, 202, 246, 64, L"TORCH", off_on, 2 },
     { TAB_CAMERA, SEG, UI_MIRROR, 594, 202, 246, 64, L"MIRROR", off_on, 2 },
+    { TAB_CAMERA, SEG, VM_KEY_RES, 340, 274, 500, 64, L"RESOLUTION", res_names, 3 },
+    { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 346, 246, 64, L"FRAME RATE", fps_names, 3 },
+    { TAB_CAMERA, SEG, VM_KEY_QUALITY, 594, 346, 246, 64, L"QUALITY", quality_names, 3 },
     { TAB_CAMERA, BUTTON, UI_ROTATE, 340, 418, 246, 52, L"Rotate", rotate_hint, 1 },
     { TAB_CAMERA, BUTTON, UI_SNAPSHOT, 594, 418, 246, 52, L"Snapshot", snapshot_hint, 1 },
     { TAB_CAMERA, BUTTON, UI_FULLSCREEN, 340, 478, 246, 52, L"Fullscreen", fullscreen_hint, 1 },

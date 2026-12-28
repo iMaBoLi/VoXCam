@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="resolution">RESOLUTION</string>
+    <string name="fps">FRAME RATE</string>
+    <string name="quality">QUALITY</string>
+    <string name="low">Low</string>
+    <string name="medium">Medium</string>
+    <string name="high">High</string>
     <string name="lens">LENS</string>
     <string name="back">Back</string>
     <string name="front">Front</string>

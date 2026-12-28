@@ -35,8 +35,8 @@ public class MainActivity extends Activity {
     private TextView title, detail, computer, chip, mute;
     private Segments mode, noise, boost, filter, gain;
     private Toggle ambient, camera, torch;
-    private Segments facing, zoom;
-    private LinearLayout facingCard, zoomCard;
+    private Segments facing, zoom, resolution, fps, quality;
+    private LinearLayout facingCard, zoomCard, resolutionCard, fpsCard, qualityCard;
     private Backdrop backdrop;
     private LinearLayout modeCard, noiseCard, boostCard, filterCard, gainCard;
     private int shownChip, shownMute = -1;
@@ -130,6 +130,16 @@ public class MainActivity extends Activity {
         zoom = new Segments(this, 3, 40, i -> send(Protocol.KEY_ZOOM, i), "1×", "2×", "4×");
         zoomCard = section(R.string.zoom, zoom);
         add(video, zoomCard, 12);
+        resolution = new Segments(this, 3, 40, i -> send(Protocol.KEY_RES, i), "480p", "720p", "1080p");
+        resolutionCard = section(R.string.resolution, resolution);
+        add(video, resolutionCard, 12);
+        fps = new Segments(this, 3, 40, i -> send(Protocol.KEY_FPS, i), "15", "30", "60");
+        fpsCard = section(R.string.fps, fps);
+        add(video, fpsCard, 12);
+        quality = new Segments(this, 3, 40, i -> send(Protocol.KEY_QUALITY, i),
+                getString(R.string.low), getString(R.string.medium), getString(R.string.high));
+        qualityCard = section(R.string.quality, quality);
+        add(video, qualityCard, 12);
         torch = new Toggle(this, R.string.torch, 0);
         torch.setOnClickListener(v -> send(Protocol.KEY_TORCH, torch.isChecked() ? 0 : 1));
         add(video, torch, 12);
@@ -338,12 +348,15 @@ public class MainActivity extends Activity {
         facing.select(connected ? MicService.settings[Protocol.KEY_FACING] : -1);
         zoom.select(connected ? MicService.settings[Protocol.KEY_ZOOM] : -1);
         torch.setChecked(connected && MicService.settings[Protocol.KEY_TORCH] != 0, true);
+        resolution.select(connected ? MicService.settings[Protocol.KEY_RES] : -1);
+        fps.select(connected ? MicService.settings[Protocol.KEY_FPS] : -1);
+        quality.select(connected ? MicService.settings[Protocol.KEY_QUALITY] : -1);
         ambient.setChecked(connected && MicService.ambient != 0, true);
         camera.setChecked(connected && MicService.settings[Protocol.KEY_CAMERA] != 0, true);
         // not while they are still fading in
         if (SystemClock.elapsedRealtime() > settled) {
             for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard, camera, gainCard, facingCard,
-                    zoomCard, torch}) {
+                    zoomCard, torch, resolutionCard, fpsCard, qualityCard}) {
                 v.setAlpha(connected ? 1 : 0.45f);
             }
         }
