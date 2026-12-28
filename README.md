@@ -15,7 +15,7 @@
 - AI noise removal (Off / Normal / Max) with [RNNoise](https://github.com/xiph/rnnoise)
 - Voice boost with automatic gain, compressor and limiter, plus manual gain
 - Ambient removal: only the voice near the phone gets through
-- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, telephone, megaphone, cave
+- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, megaphone, cave, alien
 - Output to **Voice & calls** (virtual cable), **Speakers** or **Both**
 - Mute from the phone, its notification, the PC window, the tray or `Ctrl+Alt+M`
 
@@ -54,7 +54,7 @@ Put both devices on the same network. If the PC is not found, tap the computer c
 ### USB cable
 1. Enable **USB debugging** in the phone's developer options.
 2. Put [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) `adb.exe` (with its DLLs) next to `VoXCam.exe`, or have `adb` in `PATH`.
-3. Plug in the cable, allow debugging on the phone, and switch the phone to **USB**.
+3. Plug in the cable, allow debugging on the phone, and turn on **Settings → USB cable** in the phone app.
 
 Without ADB, turning on **USB tethering** also works with the Wi-Fi mode.
 
