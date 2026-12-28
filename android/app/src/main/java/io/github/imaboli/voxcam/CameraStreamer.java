@@ -186,10 +186,17 @@ final class CameraStreamer {
         /** The size closest to the wanted height, preferring 16:9. */
         private Size size(StreamConfigurationMap map) {
             int height = HEIGHTS[settings[Protocol.KEY_RES]];
+            int fastest = 30;
+            for (Range<Integer> r : info.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)) {
+                fastest = Math.max(fastest, r.getUpper());
+            }
+            int rate = Math.min(RATES[settings[Protocol.KEY_FPS]], fastest);
             Size best = null;
             long bestScore = Long.MAX_VALUE;
             for (Size s : map.getOutputSizes(ImageFormat.YUV_420_888)) {
-                long score = Math.abs(s.getHeight() - height) * 10000L
+                boolean slow = rate > 30 && map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, s)
+                        > 1_000_000_000L / rate + 1_000_000;
+                long score = (slow ? 1_000_000_000L : 0) + Math.abs(s.getHeight() - height) * 10000L
                         + Math.abs(s.getWidth() - height * 16 / 9);
                 if (score < bestScore) {
                     best = s;

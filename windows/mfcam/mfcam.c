@@ -31,8 +31,9 @@ DEFINE_GUID(PROFILE_LEGACY, 0xb4894d81, 0x62b7, 0x4eec, 0x87, 0x40, 0x80, 0x65, 
 
 DEFINE_GUID(CLSID_Front, 0x7b0e6c3a, 0x5d2f, 0x4c8e, 0x9a, 0x41, 0x2f, 0x6d, 0x1b, 0x8c, 0x4e, 0x58);
 
-#define FPS 30
-static const struct { UINT32 w, h; } sizes[] = { { 1280, 720 }, { 1920, 1080 }, { 640, 360 } };
+static const struct { UINT32 w, h, fps; } sizes[] = {
+    { 1280, 720, 30 }, { 1920, 1080, 30 }, { 640, 360, 30 }, { 1280, 720, 60 }, { 1920, 1080, 60 },
+    { 1280, 720, 120 }, { 1920, 1080, 120 }, { 2560, 1440, 30 }, { 3840, 2160, 30 } };
 #define SIZES (sizeof sizes / sizeof *sizes)
 
 static HINSTANCE instance;
@@ -70,7 +71,7 @@ typedef struct {
     IMFPresentationDescriptor *presentation;
     IMFStreamDescriptor *descriptor;
     int shut, state, announced, front;
-    UINT32 width, height;
+    UINT32 width, height, fps;
     LONGLONG due;                       /* when the next picture is wanted */
     HANDLE mapping;
     VcamFrame *frame;
@@ -153,7 +154,7 @@ static HRESULT make_sample(Camera *c, IUnknown *token, IMFSample **out) {
     if (SUCCEEDED(hr)) hr = IMFSample_AddBuffer(sample, buffer);
     if (SUCCEEDED(hr)) {
         IMFSample_SetSampleTime(sample, MFGetSystemTime());
-        IMFSample_SetSampleDuration(sample, 10000000 / FPS);
+        IMFSample_SetSampleDuration(sample, 10000000 / c->fps);
         if (token) IMFSample_SetUnknown(sample, &MFSampleExtension_Token, token);
         *out = sample;
     } else if (sample) {
@@ -270,6 +271,8 @@ static HRESULT STDMETHODCALLTYPE source_start(IMFMediaSourceEx *This, IMFPresent
                 c->width = (UINT32)(size >> 32);
                 c->height = (UINT32)size;
             }
+            if (SUCCEEDED(IMFMediaType_GetUINT64(type, &MF_MT_FRAME_RATE, &size)) && (UINT32)size && (size >> 32) / (UINT32)size)
+                c->fps = (UINT32)((size >> 32) / (UINT32)size);
         }
         IMFPresentationDescriptor_SelectStream(c->presentation, 0);
         IMFMediaEventQueue_QueueEventParamUnk(c->events, c->announced ? MEUpdatedStream : MENewStream,
@@ -420,17 +423,27 @@ static HRESULT STDMETHODCALLTYPE stream_descriptor(IMFMediaStream *This, IMFStre
     *out = c->descriptor;
     return S_OK;
 }
+/* Sleep() is too coarse above 60 pictures a second. */
+static void pause_for(LONGLONG hundred_ns) {
+    HANDLE timer = CreateWaitableTimerExW(NULL, NULL, 2 /* high resolution */, TIMER_ALL_ACCESS);
+    LARGE_INTEGER due;
+    due.QuadPart = -hundred_ns;
+    if (timer && SetWaitableTimer(timer, &due, 0, NULL, NULL, FALSE)) WaitForSingleObject(timer, INFINITE);
+    else Sleep((DWORD)(hundred_ns / 10000));
+    if (timer) CloseHandle(timer);
+}
 static HRESULT STDMETHODCALLTYPE stream_request(IMFMediaStream *This, IUnknown *token) {
     Camera *c = SELF;
     IMFSample *sample = NULL;
     EnterCriticalSection(&c->lock);
     HRESULT hr = c->shut ? MF_E_SHUTDOWN : c->state != RUNNING ? MF_E_INVALIDREQUEST : S_OK;
     LONGLONG now = MFGetSystemTime(), wait = c->due - now;
-    if (wait < 0 || wait > 10000000 / FPS) wait = 0;
-    c->due = now + wait + 10000000 / FPS;
+    LONGLONG period = 10000000 / c->fps;
+    if (wait < 0 || wait > period) wait = 0;
+    c->due = now + wait + period;
     LeaveCriticalSection(&c->lock);
     if (FAILED(hr)) return hr;
-    if (wait) Sleep((DWORD)(wait / 10000));     /* no faster than the frame rate */
+    if (wait) pause_for(wait);                  /* no faster than the frame rate */
     EnterCriticalSection(&c->lock);
     hr = c->shut ? MF_E_SHUTDOWN : make_sample(c, token, &sample);
     if (SUCCEEDED(hr))
@@ -469,21 +482,21 @@ static HRESULT add_stream_attributes(IMFAttributes *a) {
     return IMFAttributes_SetUINT32(a, &STREAM_SOURCES, 1 /* colour */);
 }
 
-static HRESULT make_type(UINT32 w, UINT32 h, IMFMediaType **out) {
+static HRESULT make_type(UINT32 w, UINT32 h, UINT32 fps, IMFMediaType **out) {
     IMFMediaType *t = NULL;
     HRESULT hr = MFCreateMediaType(&t);
     if (FAILED(hr)) return hr;
     IMFMediaType_SetGUID(t, &MF_MT_MAJOR_TYPE, &MFMediaType_Video);
     IMFMediaType_SetGUID(t, &MF_MT_SUBTYPE, &MFVideoFormat_NV12);
     IMFMediaType_SetUINT64(t, &MF_MT_FRAME_SIZE, (UINT64)w << 32 | h);
-    IMFMediaType_SetUINT64(t, &MF_MT_FRAME_RATE, (UINT64)FPS << 32 | 1);
+    IMFMediaType_SetUINT64(t, &MF_MT_FRAME_RATE, (UINT64)fps << 32 | 1);
     IMFMediaType_SetUINT64(t, &MF_MT_PIXEL_ASPECT_RATIO, (UINT64)1 << 32 | 1);
     IMFMediaType_SetUINT32(t, &MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
     IMFMediaType_SetUINT32(t, &MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
     IMFMediaType_SetUINT32(t, &MF_MT_FIXED_SIZE_SAMPLES, TRUE);
     IMFMediaType_SetUINT32(t, &MF_MT_DEFAULT_STRIDE, w);
     IMFMediaType_SetUINT32(t, &MF_MT_SAMPLE_SIZE, w * h * 3 / 2);
-    IMFMediaType_SetUINT32(t, &MF_MT_AVG_BITRATE, w * h * 3 / 2 * 8 * FPS);
+    IMFMediaType_SetUINT32(t, &MF_MT_AVG_BITRATE, w * h * 3 / 2 * 8 * fps);
     *out = t;
     return S_OK;
 }
@@ -502,7 +515,7 @@ static void add_profile(IMFAttributes *a) {
     if (new_collection && new_profile && SUCCEEDED(new_collection(&all)) &&
         SUCCEEDED(new_profile(&PROFILE_LEGACY, 0, NULL, &one)) &&
         /* IMFSensorProfile::AddProfileFilter is entry 4, IMFSensorProfileCollection::AddProfile 5 */
-        SUCCEEDED(((AddFilter)(*(void ***)one)[4])(one, 0, L"((RES==;FRT<=30,1;SUT==))")) &&
+        SUCCEEDED(((AddFilter)(*(void ***)one)[4])(one, 0, L"((RES==;FRT<=120,1;SUT==))")) &&
         SUCCEEDED(((AddProfile)(*(void ***)all)[5])(all, one)))
         IMFAttributes_SetUnknown(a, &PROFILES, all);
     if (one) IUnknown_Release(one);
@@ -521,6 +534,7 @@ static HRESULT camera_create(IMFAttributes *from, Camera **out) {
     c->refs = 1;
     c->width = sizes[0].w;
     c->height = sizes[0].h;
+    c->fps = sizes[0].fps;
     InitializeCriticalSection(&c->lock);
     InterlockedIncrement(&objects);
 
@@ -531,7 +545,7 @@ static HRESULT camera_create(IMFAttributes *from, Camera **out) {
     if (SUCCEEDED(hr)) add_profile(c->attributes);
     if (SUCCEEDED(hr)) hr = MFCreateAttributes(&c->stream_attributes, 4);
     if (SUCCEEDED(hr)) hr = add_stream_attributes(c->stream_attributes);
-    for (int i = 0; SUCCEEDED(hr) && i < (int)SIZES; i++) hr = make_type(sizes[i].w, sizes[i].h, &types[i]);
+    for (int i = 0; SUCCEEDED(hr) && i < (int)SIZES; i++) hr = make_type(sizes[i].w, sizes[i].h, sizes[i].fps, &types[i]);
     if (SUCCEEDED(hr)) hr = MFCreateStreamDescriptor(0, SIZES, types, &c->descriptor);
     if (SUCCEEDED(hr)) hr = add_stream_attributes((IMFAttributes *)c->descriptor);
     if (SUCCEEDED(hr)) hr = IMFStreamDescriptor_GetMediaTypeHandler(c->descriptor, &handler);
