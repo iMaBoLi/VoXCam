@@ -7,7 +7,7 @@
 <img src="https://img.shields.io/badge/Wi--Fi%20%7C%20USB-ffb03a" alt="Wi-Fi or USB">
 </p>
 
-**VoXCam** turns your Android phone into a microphone and camera for your Windows PC, over Wi-Fi or a USB cable.
+**VoXCam** turns your Android phone into a microphone and camera for your Windows PC, over Wi-Fi or a USB cable. Apps like Telegram, Zoom or a browser see the phone as the **VoXCam** camera.
 
 ## ✨ Features
 
@@ -15,19 +15,23 @@
 - AI noise removal (Off / Normal / Max) with [RNNoise](https://github.com/xiph/rnnoise)
 - Voice boost with automatic gain, compressor and limiter, plus manual gain
 - Ambient removal: only the voice near the phone gets through
-- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, megaphone, cave, alien
+- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, megaphone, cave, alien, helium, giant, underwater, tremolo
 - Output to **Voice & calls** (virtual cable), **Speakers** or **Both**
 - Mute from the phone, its notification, the PC window, the tray or `Ctrl+Alt+M`
 
 ### 📷 Video
-- Live camera in its own resizable window on the PC
-- 480p / 720p / 1080p, 15 / 30 / 60 fps, three quality levels
+- A real virtual camera named **VoXCam** on the PC: no OBS and no extra window
+- Resolutions: 360p, 480p, 720p, 1080p, 1440p, 4K
+- Frame rates: 15, 24, 30, 60, 90, 120 fps, three quality levels
 - Front or back camera, torch, 1× / 2× / 4× zoom
-- Mirror, rotate, fullscreen, always on top, snapshot
-- Brightness, white balance, colour filters (mono, sepia, negative)
+- Mirror, rotate, snapshot, brightness, white balance
+- Colour filters (on the PC): normal, mono, sepia, negative, warm, cool, vivid, vintage
 - Video recording (AVI), live resolution and frame-rate display
 
+> High resolutions and frame rates work only as far as the phone's camera offers them.
+
 ### ⚡ Connection
+- **Wi-Fi / USB cable** switch on the home screen of both apps
 - Automatic discovery and fast reconnect on Wi-Fi
 - USB cable through ADB (or USB tethering)
 - Every setting stays in sync between both apps
@@ -41,27 +45,30 @@ flowchart LR
   C -- "settings" --> P
   C --> V[VB-CABLE → calls]
   C --> S[Speakers]
-  C --> W[Video window]
+  C --> W[VoXCam virtual camera]
 ```
 
 ## 🚀 Setup
 
-1. Install [VB-CABLE](https://vb-audio.com/Cable/) on the PC (run as administrator, then restart).
-2. Run `VoXCam.exe` and allow it in the firewall.
-3. Install `VoXCam.apk` and tap the power button.
+1. Run `VoXCam.exe` and allow it in the firewall.
+2. Install `VoXCam.apk` and tap the power button.
+
+Optional: to use the phone as a **microphone** in calls, install [VB-CABLE](https://vb-audio.com/Cable/) (run as administrator, then restart). Hearing the phone on the speakers needs nothing.
+
+### 🎥 Camera in Telegram, Zoom, …
+1. In the Windows app, open the **Camera** tab and press **Virtual camera** (asks for administrator, once).
+2. Turn the camera on.
+3. Restart the other app and choose **VoXCam** as its camera.
 
 ### Wi-Fi
-Put both devices on the same network. If the PC is not found, tap the computer card and type the IP shown in the Windows window.
+Choose **Wi-Fi** on the home screen of both apps and put both devices on the same network. If the PC is not found, tap the computer card and type the IP shown in the Windows window.
 
 ### USB cable
 1. Enable **USB debugging** in the phone's developer options.
-2. Nothing to install on the PC: if `adb` is missing, VoXCam downloads Google's [platform-tools](https://developer.android.com/tools/releases/platform-tools) automatically (internet needed once).
-3. Plug in the cable, allow debugging on the phone, and turn on **Settings → USB cable** in the phone app.
+2. Choose **USB cable** on the home screen of both apps.
+3. Plug in the cable and allow debugging on the phone.
 
-Without ADB, turning on **USB tethering** also works with the Wi-Fi mode.
-
-### Using the camera in Telegram, Zoom, …
-VoXCam does not install a virtual webcam driver. Add the video window as a *Window Capture* source in [OBS](https://obsproject.com/) and press **Start Virtual Camera**.
+If `adb` is missing on the PC, VoXCam downloads Google's [platform-tools](https://developer.android.com/tools/releases/platform-tools) automatically (internet needed once). Without ADB, **USB tethering** also works in Wi-Fi mode.
 
 ## 🛠️ Build
 
@@ -77,4 +84,5 @@ Protocol: [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)
 > 🔒 Audio and video are **not encrypted**: use VoXCam only on networks you trust.
 
 ## 📄 Credits
-RNNoise (BSD licence) in `windows/rnnoise/`.
+- RNNoise (BSD licence) in `windows/rnnoise/`
+- Virtual camera filter from [UnityCapture](https://github.com/schellingb/UnityCapture) (MIT licence) in `windows/vcam/`
