@@ -18,8 +18,8 @@ final class PowerButton extends View {
 
     PowerButton(Context context) {
         super(context);
-        gradient = new LinearGradient(-70, -70, 70, 70, context.getColor(R.color.violet),
-                context.getColor(R.color.cyan), Shader.TileMode.CLAMP);
+        gradient = new LinearGradient(-70, -70, 70, 70, context.getColor(R.color.accent),
+                context.getColor(R.color.accent2), Shader.TileMode.CLAMP);
         setClickable(true);
         setFocusable(true);
         setContentDescription(context.getString(R.string.power));
@@ -54,39 +54,30 @@ final class PowerButton extends View {
         c.translate(getWidth() / 2f, getHeight() / 2f);
         c.scale(unit, unit);
 
-        paint.setStyle(Paint.Style.FILL);
-        if (on) {
-            float breathe = 0.5f + 0.5f * (float) Math.sin(phase);
-            float spread = live ? 4 + level * 22 : 2 + breathe * 6;
-            paint.setColor(getContext().getColor(muted ? R.color.red : live ? R.color.cyan : R.color.violet));
-            paint.setAlpha(0x12);
-            for (int i = 3; i >= 1; i--) c.drawCircle(0, 0, 68 + spread * i, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(2);
+        for (int i = 0; i < 60; i++) {
+            float angle = (float) (i * Math.PI / 30) + phase * 0.05f;
+            float beat = live ? level * (0.6f + 0.4f * (float) Math.sin(i * 1.7f + phase * 3)) : 0;
+            float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
+            if (!on) paint.setColor(0x22FFFFFF);
+            else {
+                paint.setColor(getContext().getColor(muted ? R.color.red
+                        : i % 30 < 15 ? R.color.accent : R.color.accent2));
+                paint.setAlpha(muted ? 0x80 : 0xFF);
+            }
+            c.drawLine(cos * 74, sin * 74, cos * (80 + beat * 9), sin * (80 + beat * 9), paint);
         }
+        paint.setStyle(Paint.Style.FILL);
         paint.setColor(getContext().getColor(R.color.card));
-        c.drawCircle(0, 0, 72, paint);
+        c.drawCircle(0, 0, 66, paint);
         paint.setColor(getContext().getColor(R.color.off));
         if (on) paint.setShader(gradient);
-        c.drawCircle(0, 0, 62, paint);
+        c.drawCircle(0, 0, 56, paint);
         paint.setShader(null);
 
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        if (on) {
-            paint.setColor(0xFFFFFFFF);
-            paint.setShader(gradient);
-            paint.setStrokeWidth(3);
-            float turn = (phase * 24) % 360;
-            c.drawArc(-80, -80, 80, 80, turn, 110, false, paint);
-            c.drawArc(-80, -80, 80, 80, turn + 180, 110, false, paint);
-            paint.setShader(null);
-            paint.setColor(0x99F472B6);
-            paint.setStrokeWidth(1.5f);
-            c.drawArc(-87, -87, 87, 87, -turn * 1.5f, 50, false, paint);
-        } else {
-            paint.setColor(0x22FFFFFF);
-            paint.setStrokeWidth(2);
-            c.drawCircle(0, 0, 80, paint);
-        }
         paint.setColor(on ? 0xFFFFFFFF : getContext().getColor(R.color.muted));
         paint.setStrokeWidth(7);
         c.drawArc(-26, -24, 26, 28, -55, 290, false, paint);

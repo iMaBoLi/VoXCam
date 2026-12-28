@@ -99,7 +99,7 @@ final class Sheet {
         ScrollView scroll = new ScrollView(context);
         scroll.addView(body);
         GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{context.getColor(R.color.bg_top), context.getColor(R.color.bg)});
+                new int[]{context.getColor(R.color.card), context.getColor(R.color.bg)});
         float r = Fx.dp(context, 28);
         back.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         back.setStroke(Fx.dp(context, 1), 0x30FFFFFF);

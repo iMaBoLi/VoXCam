@@ -1,48 +1,83 @@
 /* The window, its popup menus and the tray icon. Included once by main.c.
-   Coordinates are logical pixels of a 780x576 canvas, scaled to the monitor. */
+   Coordinates are logical pixels of a 860x580 canvas, scaled to the monitor.
+   Left: power, status and mute. Right: tabs of controls described by one table. */
 #define WINDOW_CLASS L"VoXCam"
 #define MENU_CLASS   L"VoXCamMenu"
 #define APP_VERSION  L"v1.0.0"
 #define WM_APP_SHOW  (WM_APP + 1)
 #define WM_APP_TRAY  (WM_APP + 2)
-#define UI_W 780
-#define UI_H 576
-#define POWER_X 195
-#define POWER_Y 172
-#define WAVES 48
+#define UI_W 860
+#define UI_H 580
+#define POWER_X 170
+#define POWER_Y 176
+#define WAVES 50
 #define HOTKEY_MUTE 1
 #define FRAME_MS 16
 
 /* The palette shared with the Android app. */
-#define C_BG     0xFF0B0D1A
-#define C_BG2    0xFF1B1440
-#define C_CARD   0xFF1A1E33
-#define C_OFF    0xFF2A2F4A
-#define C_TEXT   0xFFF1F3FF
-#define C_MUTED  0xFF8B91B5
-#define C_VIOLET 0xFF7C5CFF
-#define C_CYAN   0xFF22D3EE
-#define C_PINK   0xFFF472B6
-#define C_GREEN  0xFF34D399
-#define C_AMBER  0xFFFBBF24
-#define C_RED    0xFFF87171
+#define C_BG     0xFF0A0B10
+#define C_CARD   0xFF14161F
+#define C_TRACK  0xFF0C0D13
+#define C_OFF    0xFF232634
+#define C_TEXT   0xFFF5F6FA
+#define C_MUTED  0xFF8A90A6
+#define C_ACCENT 0xFFFF4D6D
+#define C_ACCENT2 0xFFFFB03A
+#define C_BLUE   0xFF5AC8FA
+#define C_GREEN  0xFF3DDC97
+#define C_AMBER  0xFFFFC857
+#define C_RED    0xFFFF5A5F
 
-/* Everything clickable. Groups are followed by one id per choice. */
-enum {
-    HIT_NONE, HIT_POWER, HIT_MUTE, HIT_STARTUP, HIT_AMBIENT, HIT_DEV_MIC, HIT_DEV_SPEAKERS,
-    HIT_MODE, HIT_NOISE = HIT_MODE + 3, HIT_BOOST = HIT_NOISE + 3,
-    HIT_FILTER = HIT_BOOST + 3, HIT_COUNT = HIT_FILTER + FX_COUNT
+enum { TAB_AUDIO, TAB_SETTINGS, TABS };
+static const wchar_t *const tab_names[TABS] = { L"Audio", L"Settings" };
+
+/* ---- the controls ------------------------------------------------------- */
+
+enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
+enum { UI_STARTUP = 100, UI_CABLE };          /* settings of this window only */
+
+typedef struct {
+    int tab, kind, key;
+    float x, y, w, h;
+    const wchar_t *title;
+    const wchar_t *const *labels;   /* SWITCH and BUTTON: the hint */
+    int count;
+} Control;
+
+static const wchar_t *const mode_names[] = { L"Voice & calls", L"Speakers", L"Both" };
+static const wchar_t *const noise_names[] = { L"Off", L"Normal", L"Max" };
+static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
+static const wchar_t *const filter_names[] = {
+    L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo" };
+static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
+static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
+
+static const Control controls[] = {
+    { TAB_AUDIO, SEG, VM_KEY_MODE, 340, 70, 500, 64, L"SEND VOICE TO", mode_names, 3 },
+    { TAB_AUDIO, DEVICE, SINK_MIC, 340, 140, 500, 30, L"Cable", NULL, 1 },
+    { TAB_AUDIO, DEVICE, SINK_SPEAKERS, 340, 174, 500, 30, L"Speakers", NULL, 1 },
+    { TAB_AUDIO, SEG, VM_KEY_NOISE, 340, 214, 246, 64, L"NOISE REMOVAL  ·  AI", noise_names, 3 },
+    { TAB_AUDIO, SEG, VM_KEY_BOOST, 594, 214, 246, 64, L"VOICE BOOST", boost_names, 3 },
+    { TAB_AUDIO, SWITCH, VM_KEY_AMBIENT, 340, 286, 500, 52, L"Remove ambient sound",
+      (const wchar_t *const[]){ L"Only the voice close to the phone" }, 1 },
+    { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 136, L"VOICE FILTER", filter_names, FX_COUNT },
+    { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
+    { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
 };
+#define CONTROLS ((int)(sizeof controls / sizeof *controls))
+
+/* Hit ids: below 32 the fixed buttons, above them control and item. */
+enum { HIT_NONE, HIT_POWER, HIT_MUTE, HIT_TAB };
+#define HIT(c, i) (((c) + 1) * 32 + (i))
+#define HIT_COUNT HIT(CONTROLS, 0)
 
 static HWND window;
 static float scale = 1;
-static int hover, held;
+static int hover, held, tab;
 static float hovering[HIT_COUNT], pressing[HIT_COUNT];  /* animations, 0..1 */
 static int ripple_id;
 static float ripple_x, ripple_y, ripple_t = 1;
-/* sliding highlights and switch knobs */
-static float slide_mode, slide_noise, slide_boost, slide_filter_x, slide_filter_y;
-static float slide_ambient, slide_startup, slide_mute, intro;
+static float slide_x[CONTROLS], slide_y[CONTROLS], slide_tab, slide_mute, intro, page = 1;
 static float glow_phase, shown_level;
 static float history[WAVES];          /* recent loudness, newest last */
 static int starts_with_windows;
@@ -82,22 +117,33 @@ static RectF box(float x, float y, float w, float h) {
 }
 
 static RectF rect_of(int id) {
-    if (id >= HIT_FILTER) {
-        int i = id - HIT_FILTER;
-        return box(402 + (i % 4) * 88.5f, 432 + (i / 4) * 36.0f, 80.5f, 31);
+    if (id == HIT_POWER) return box(POWER_X - 70, POWER_Y - 70, 140, 140);
+    if (id == HIT_MUTE) return box(20, 402, 300, 48);
+    if (id < 32) return box(344 + (id - HIT_TAB) * (492.0f / TABS), 18, 492.0f / TABS, 34);
+    const Control *c = &controls[id / 32 - 1];
+    int i = id % 32;
+    if (c->kind == SEG) {
+        float w = (c->w - 16) / c->count;
+        return box(c->x + 8 + i * w, c->y + 26, w, c->h - 32);
     }
-    if (id >= HIT_BOOST) return box(402 + (id - HIT_BOOST) * 115.3f, 358, 115.3f, 28);
-    if (id >= HIT_NOISE) return box(402 + (id - HIT_NOISE) * 115.3f, 230, 115.3f, 28);
-    if (id >= HIT_MODE) return box(402 + (id - HIT_MODE) * 118.0f, 44, 110, 80);
-    switch (id) {
-    case HIT_POWER: return box(POWER_X - 72, POWER_Y - 72, 144, 144);
-    case HIT_MUTE: return box(40, 396, 310, 46);
-    case HIT_STARTUP: return box(390, 518, 370, 42);
-    case HIT_AMBIENT: return box(390, 276, 370, 46);
-    case HIT_DEV_MIC: return box(402, 132, 346, 26);
-    case HIT_DEV_SPEAKERS: return box(402, 161, 346, 26);
+    if (c->kind == GRID) {
+        float w = (c->w - 28) / 4;
+        return box(c->x + 8 + (i % 4) * (w + 4), c->y + 28 + (i / 4) * 34.0f, w, 30);
     }
-    return box(0, 0, 0, 0);
+    return box(c->x, c->y, c->w, c->h);
+}
+
+/* The chosen item of a control. */
+static int value_of(int key) {
+    switch (key) {
+    case VM_KEY_MODE: return output_mode;
+    case VM_KEY_NOISE: return noise_level;
+    case VM_KEY_BOOST: return boost_level;
+    case VM_KEY_AMBIENT: return ambient != 0;
+    case VM_KEY_FILTER: return voice_filter;
+    case UI_STARTUP: return starts_with_windows;
+    }
+    return 0;
 }
 
 /* ---- drawing ----------------------------------------------------------- */
@@ -157,7 +203,7 @@ static void fill_circle(GpGraphics *g, ARGB color, float cx, float cy, float r) 
 static GpBrush *gradient(float x, float y, float size) {
     GpPointF a = { x, y }, b = { x + size, y + size };
     GpLineGradient *brush = NULL;
-    GdipCreateLineBrush(&a, &b, C_VIOLET, C_CYAN, WrapModeTileFlipXY, &brush);
+    GdipCreateLineBrush(&a, &b, C_ACCENT, C_ACCENT2, WrapModeTileFlipXY, &brush);
     return (GpBrush *)brush;
 }
 
@@ -211,11 +257,11 @@ static void arc(GpGraphics *g, GpBrush *brush, ARGB color, float width,
     GdipDeletePen(pen);
 }
 
-/* A translucent card with a hairline border and an optional title. */
-static void card(GpGraphics *g, float x, float y, float w, float h, const wchar_t *title) {
-    fill_round(g, 0x0EFFFFFF, x, y, w, h, 18);
-    stroke_round(g, 0x18FFFFFF, 1, x, y, w, h, 18);
-    if (title) text(g, title, 10.5f, 1, C_MUTED, x + 14, y + 8, w - 28, 0);
+/* A title and hint, used by switches and buttons. */
+static void row(GpGraphics *g, const Control *c) {
+    fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 16);
+    text(g, c->title, 13.5f, 1, C_TEXT, c->x + 16, c->y + 8, c->w - 90, 0);
+    text(g, c->labels[0], 11, 0, C_MUTED, c->x + 16, c->y + 28, c->w - 90, 0);
 }
 
 /* Buttons grow a little under the mouse and shrink while pressed. */
@@ -223,7 +269,7 @@ static GraphicsState begin_button(GpGraphics *g, int id) {
     GraphicsState state = 0;
     RectF r = rect_of(id);
     float cx = r.X + r.Width / 2, cy = r.Y + r.Height / 2;
-    float grow = r.Width > 200 ? 0.015f : 0.045f;
+    float grow = r.Width > 200 ? 0.01f : 0.035f;
     float s = 1 + grow * hovering[id] - 2 * grow * pressing[id];
     GdipSaveGraphics(g, &state);
     GdipTranslateWorldTransform(g, cx, cy, MatrixOrderPrepend);
@@ -247,158 +293,107 @@ static void end_button(GpGraphics *g, int id, float radius, GraphicsState state)
     GdipRestoreGraphics(g, state);
 }
 
-/* A title and a row of choices; the highlight slides to the chosen one. */
-static void segments(GpGraphics *g, float y, const wchar_t *title, const wchar_t *const *labels,
-                     float slide, int chosen, int base) {
-    card(g, 390, y, 370, 64, title);
-    fill_round(g, 0x50000000, 398, y + 26, 354, 32, 16);
-    float w = rect_of(base).Width;
-    gradient_round(g, 402 + slide * w + 1, y + 28, w - 2, 28, 14);
-    for (int i = 0; i < 3; i++) {
-        RectF r = rect_of(base + i);
-        GraphicsState state = begin_button(g, base + i);
-        fill_round(g, alpha(0x20FFFFFF, hovering[base + i]), r.X + 1, r.Y, r.Width - 2, r.Height, 14);
-        text(g, labels[i], 12.5f, i == chosen, i == chosen ? 0xFFFFFFFF : C_MUTED, r.X, r.Y + 5, r.Width, 1);
-        end_button(g, base + i, 14, state);
-    }
-}
-
-static void toggle_switch(GpGraphics *g, float x, float y, float on) {
-    fill_round(g, mix(0xFF3A4064, C_VIOLET, on), x, y, 46, 24, 12);
-    fill_round(g, alpha(C_CYAN, on * 0.45f), x + 23, y, 23, 24, 12);
-    fill_circle(g, 0xFFFFFFFF, x + 12 + 22 * on, y + 12, 9);
-}
-
-static void icon_mic(GpGraphics *g, ARGB color, float cx, float cy) {
-    fill_round(g, color, cx - 4, cy - 11, 8, 15, 4);
-    arc(g, NULL, color, 2, cx, cy - 1, 8, 0, 180);
-    line(g, color, 2, cx, cy + 7, cx, cy + 10);
-    line(g, color, 2, cx - 4, cy + 10, cx + 4, cy + 10);
-}
-
-static void icon_speaker(GpGraphics *g, ARGB color, float cx, float cy) {
-    fill_round(g, color, cx - 10, cy - 4, 6, 8, 1);
-    for (int i = 0; i < 9; i++) line(g, color, 2, cx - 5, cy, cx + 1, cy - 9 + i * 2.25f);
-    arc(g, NULL, color, 2, cx + 1, cy, 6, -50, 100);
-    arc(g, NULL, color, 2, cx + 1, cy, 10.5f, -50, 100);
-}
-
-/* The app icon in small: a microphone on the gradient. */
-static void logo(GpGraphics *g, float x, float y) {
-    gradient_round(g, x, y, 36, 36, 10);
-    icon_mic(g, 0xFFFFFFFF, x + 18, y + 18);
-}
-
-/* The three places the voice can go. */
-static void mode_tiles(GpGraphics *g) {
-    static const wchar_t *const names[] = { L"Voice & calls", L"Speakers", L"Both" };
-    static const wchar_t *const hints[] = { L"Telegram, Discord", L"Play out loud", L"Mic + speakers" };
-    card(g, 390, 16, 370, 178, L"OUTPUT MODE");
-    float x = 402 + slide_mode * 118;
-    for (int i = 3; i >= 1; i--)        /* glow */
-        fill_round(g, alpha(C_VIOLET, 0.09f), x - i * 2, 44 - i * 2, 110 + i * 4, 80 + i * 4, 16 + i * 2);
-    for (int i = 0; i < 3; i++) {
-        RectF r = rect_of(HIT_MODE + i);
-        fill_round(g, 0x50000000, r.X, r.Y, r.Width, r.Height, 14);
-    }
-    gradient_round(g, x, 44, 110, 80, 14);
-    for (int i = 0; i < 3; i++) {
-        RectF r = rect_of(HIT_MODE + i);
-        int chosen = output_mode == i;
-        ARGB color = chosen ? 0xFFFFFFFF : C_MUTED;
-        float cx = r.X + r.Width / 2;
-        GraphicsState state = begin_button(g, HIT_MODE + i);
-        fill_round(g, alpha(0x1CFFFFFF, hovering[HIT_MODE + i]), r.X, r.Y, r.Width, r.Height, 14);
-        float bounce = 3 * hovering[HIT_MODE + i];
-        if (i == VM_MODE_MIC) icon_mic(g, color, cx, r.Y + 22 - bounce);
-        else if (i == VM_MODE_SPEAKERS) icon_speaker(g, color, cx, r.Y + 22 - bounce);
-        else {
-            icon_mic(g, color, cx - 13, r.Y + 22 - bounce);
-            icon_speaker(g, color, cx + 12, r.Y + 22 - bounce);
+static void draw_control(GpGraphics *g, int n) {
+    const Control *c = &controls[n];
+    int chosen = value_of(c->key);
+    GraphicsState state;
+    if (c->kind == SEG || c->kind == GRID) {
+        fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 16);
+        text(g, c->title, 10.5f, 1, C_MUTED, c->x + 14, c->y + 8, c->w - 28, 0);
+        if (c->kind == SEG) fill_round(g, C_TRACK, c->x + 8, c->y + 26, c->w - 16, c->h - 32, 12);
+        else for (int i = 0; i < c->count; i++) {
+            RectF r = rect_of(HIT(n, i));
+            fill_round(g, C_TRACK, r.X, r.Y, r.Width, r.Height, 10);
         }
-        text(g, names[i], 12.5f, 1, chosen ? 0xFFFFFFFF : C_TEXT, r.X, r.Y + 39, r.Width, 1);
-        text(g, hints[i], 10.5f, 0, chosen ? 0xDDFFFFFF : C_MUTED, r.X, r.Y + 57, r.Width, 1);
-        end_button(g, HIT_MODE + i, 14, state);
+        RectF first = rect_of(HIT(n, 0));
+        float step_x = c->kind == GRID ? first.Width + 4 : first.Width;
+        gradient_round(g, first.X + slide_x[n] * step_x, first.Y + slide_y[n] * 34,
+                       first.Width, first.Height, 10);
+        for (int i = 0; i < c->count; i++) {
+            RectF r = rect_of(HIT(n, i));
+            state = begin_button(g, HIT(n, i));
+            fill_round(g, alpha(0x18FFFFFF, hovering[HIT(n, i)]), r.X, r.Y, r.Width, r.Height, 10);
+            text(g, c->labels[i], 12, i == chosen, i == chosen ? 0xFFFFFFFF : C_MUTED,
+                 r.X, r.Y + (r.Height - 17) / 2, r.Width, 1);
+            end_button(g, HIT(n, i), 10, state);
+        }
+        return;
     }
-
-    for (int sink = 0; sink < SINKS; sink++) {
-        int id = HIT_DEV_MIC + sink, used = sink_wanted(sink);
-        RectF r = rect_of(id);
+    int id = HIT(n, 0);
+    state = begin_button(g, id);
+    if (c->kind == DEVICE) {
+        int sink = c->key, used = sink_wanted(sink);
         const wchar_t *name = selected_name[sink][0] ? selected_name[sink]
                             : sink == SINK_MIC ? L"No virtual cable — install VB-CABLE" : L"Windows default";
         float dim = used ? 1 : 0.45f;
-        GraphicsState state = begin_button(g, id);
-        fill_round(g, alpha(mix(0x30000000, 0x40FFFFFF, hovering[id] * 0.5f), 1), r.X, r.Y, r.Width, r.Height, 13);
-        fill_circle(g, alpha(!used ? C_MUTED : sink_ok[sink] ? C_GREEN : C_AMBER, dim), r.X + 14, r.Y + 13, 3.5f);
-        text(g, sink == SINK_MIC ? L"Cable" : L"Speakers", 11, 1, alpha(C_MUTED, dim), r.X + 24, r.Y + 5, 70, 0);
-        text(g, name, 11.5f, 0, alpha(C_TEXT, dim), r.X + 92, r.Y + 4, r.Width - 118, 0);
-        line(g, C_MUTED, 1.8f, r.X + r.Width - 20, r.Y + 11, r.X + r.Width - 15, r.Y + 16);
-        line(g, C_MUTED, 1.8f, r.X + r.Width - 15, r.Y + 16, r.X + r.Width - 10, r.Y + 11);
-        end_button(g, id, 13, state);
+        fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 15);
+        fill_circle(g, alpha(!used ? C_MUTED : sink_ok[sink] ? C_GREEN : C_AMBER, dim), c->x + 16, c->y + 15, 4);
+        text(g, c->title, 11.5f, 1, alpha(C_MUTED, dim), c->x + 28, c->y + 7, 80, 0);
+        text(g, name, 12, 0, alpha(C_TEXT, dim), c->x + 112, c->y + 6, c->w - 148, 0);
+        line(g, C_MUTED, 1.8f, c->x + c->w - 24, c->y + 13, c->x + c->w - 19, c->y + 18);
+        line(g, C_MUTED, 1.8f, c->x + c->w - 19, c->y + 18, c->x + c->w - 14, c->y + 13);
+    } else {
+        row(g, c);
+        float x = c->x + c->w - 62, y = c->y + c->h / 2 - 12;
+        if (c->kind == SWITCH) {
+            float on = slide_x[n];
+            fill_round(g, mix(C_OFF, C_ACCENT, on), x, y, 46, 24, 12);
+            fill_circle(g, 0xFFFFFFFF, x + 12 + 22 * on, y + 12, 9);
+        } else {
+            line(g, C_ACCENT2, 2, x + 24, y + 6, x + 31, y + 12);
+            line(g, C_ACCENT2, 2, x + 31, y + 12, x + 24, y + 18);
+        }
     }
+    fill_round(g, alpha(0x0CFFFFFF, hovering[id]), c->x, c->y, c->w, c->h, 15);
+    end_button(g, id, 15, state);
 }
 
 static void power_button(GpGraphics *g, int on, int live) {
     const float cx = POWER_X, cy = POWER_Y;
     GraphicsState state = begin_button(g, HIT_POWER);
-    GpBrush *ring = gradient(cx - 86, cy - 86, 172);
-    if (on) {
-        float breathe = 0.5f + 0.5f * sinf(glow_phase);
-        float spread = live ? 4 + shown_level * 22 : 2 + breathe * 6;
-        ARGB tint = muted ? 0x00F87171 : live ? 0x0022D3EE : 0x007C5CFF;
-        for (int i = 3; i >= 1; i--)
-            fill_circle(g, tint | 0x12000000, cx, cy, 68 + spread * i);
-        float turn = fmodf(glow_phase * 24, 360);
-        arc(g, ring, 0, 3, cx, cy, 80, turn, 110);
-        arc(g, ring, 0, 3, cx, cy, 80, turn + 180, 110);
-        arc(g, NULL, alpha(C_PINK, 0.6f), 1.5f, cx, cy, 87, -turn * 1.5f, 50);
-    } else {
-        arc(g, NULL, 0x22FFFFFF, 2, cx, cy, 80, 0, 360);
+    GpBrush *ring = gradient(cx - 90, cy - 90, 180);
+    /* a dial of ticks that light up with the voice */
+    for (int i = 0; i < 60; i++) {
+        float a = i * 3.14159265f / 30 + glow_phase * 0.1f;
+        float beat = live ? shown_level * (0.6f + 0.4f * sinf(i * 1.7f + glow_phase * 6)) : 0;
+        float from = 76, to = 82 + beat * 16;
+        ARGB color = !on ? 0x22FFFFFF : muted ? alpha(C_RED, 0.5f)
+                   : mix(C_ACCENT, C_ACCENT2, 0.5f + 0.5f * sinf(a));
+        line(g, color, 2, cx + cosf(a) * from, cy + sinf(a) * from, cx + cosf(a) * to, cy + sinf(a) * to);
     }
-    fill_circle(g, C_CARD, cx, cy, 72);
+    fill_circle(g, C_CARD, cx, cy, 68);
     if (on) {
-        GpBrush *disc = gradient(cx - 62, cy - 62, 124);
-        GdipFillEllipse(g, disc, cx - 62, cy - 62, 124, 124);
-        GdipDeleteBrush(disc);
+        GdipFillEllipse(g, ring, cx - 58, cy - 58, 116, 116);
     } else {
-        fill_circle(g, C_OFF, cx, cy, 62);
+        fill_circle(g, C_OFF, cx, cy, 58);
     }
     GdipDeleteBrush(ring);
-    fill_circle(g, alpha(0x1CFFFFFF, hovering[HIT_POWER]), cx, cy, 62);
+    fill_circle(g, alpha(0x1CFFFFFF, hovering[HIT_POWER]), cx, cy, 58);
     ARGB symbol = on ? 0xFFFFFFFF : C_MUTED;
-    arc(g, NULL, symbol, 7, cx, cy + 2, 26, -55, 290);
-    line(g, symbol, 7, cx, cy - 32, cx, cy - 4);
-    end_button(g, HIT_POWER, 72, state);
+    arc(g, NULL, symbol, 6, cx, cy + 2, 23, -55, 290);
+    line(g, symbol, 6, cx, cy - 28, cx, cy - 4);
+    end_button(g, HIT_POWER, 70, state);
 }
 
 static void paint(GpGraphics *g) {
-    static const wchar_t *const noise_names[] = { L"Off", L"Normal", L"Max" };
-    static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
-    static const wchar_t *const filter_names[] = {
-        L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo" };
     int on = enabled, connected = phone_connected(), ready = audio_ready();
     int live = on && connected && ready && !muted;
 
-    GpPointF top = { 0, 0 }, bottom = { UI_W * 0.4f, UI_H };
-    GpLineGradient *back = NULL;
-    GdipCreateLineBrush(&top, &bottom, C_BG2, C_BG, WrapModeTileFlipXY, &back);
-    GdipFillRectangle(g, (GpBrush *)back, 0, 0, UI_W, UI_H);
-    GdipDeleteBrush((GpBrush *)back);
-    /* two soft lights drifting in the background */
-    for (int i = 0; i < 6; i++) {
-        fill_circle(g, alpha(C_VIOLET, 0.018f), 90 + 30 * sinf(glow_phase * 0.23f), 120, 60 + i * 24);
-        fill_circle(g, alpha(C_CYAN, 0.010f), 700, 480 + 30 * cosf(glow_phase * 0.19f), 50 + i * 22);
-    }
+    /* soft lights behind the button */
+    for (int i = 0; i < 6; i++)
+        fill_circle(g, alpha(live ? C_ACCENT : C_BLUE, 0.012f), POWER_X, POWER_Y, 90 + i * 28);
 
-    /* header */
-    logo(g, 20, 14);
-    text(g, L"VoXCam", 19, 1, C_TEXT, 66, 11, 120, 0);
-    text(g, APP_VERSION, 11, 0, C_MUTED, 67, 34, 120, 0);
+    /* header: the lens of the app icon, name and state */
+    gradient_round(g, 20, 16, 38, 38, 12);
+    arc(g, NULL, 0xFFFFFFFF, 2.5f, 39, 35, 10, 0, 360);
+    fill_circle(g, 0xFFFFFFFF, 39, 35, 4.5f);
+    text(g, L"VoXCam", 19, 1, C_TEXT, 66, 13, 120, 0);
+    text(g, APP_VERSION, 10.5f, 0, C_MUTED, 67, 37, 120, 0);
     const wchar_t *chip = !on ? L"OFF" : !connected ? L"WAITING" : muted ? L"MUTED" : L"CONNECTED";
-    ARGB tone = !on ? C_MUTED : !connected ? C_CYAN : muted ? C_RED : C_GREEN;
-    fill_round(g, (tone & 0x00FFFFFF) | 0x22000000, 258, 20, 112, 26, 13);
-    fill_circle(g, tone, 273, 33, 4 + (connected ? shown_level * 2 : 0));
-    text(g, chip, 11, 1, tone, 280, 25, 86, 1);
+    ARGB tone = !on ? C_MUTED : !connected ? C_BLUE : muted ? C_RED : C_GREEN;
+    fill_round(g, (tone & 0x00FFFFFF) | 0x22000000, 210, 22, 110, 26, 13);
+    fill_circle(g, tone, 225, 35, 4);
+    text(g, chip, 10.5f, 1, tone, 232, 27, 84, 1);
 
     power_button(g, on, live);
 
@@ -426,83 +421,49 @@ static void paint(GpGraphics *g) {
         wcscpy(title, L"Ready");
         wcscpy(detail, L"Open VoXCam on your phone and tap the button");
     }
-    text(g, title, 25, 1, color, 10, 268, 370, 1);
-    text(g, detail, 12.5f, 0, C_MUTED, 20, 304, 350, 1);
+    text(g, title, 24, 1, color, 20, 280, 300, 1);
+    text(g, detail, 12, 0, C_MUTED, 20, 314, 300, 1);
 
     /* scrolling waveform */
-    GpBrush *wave = gradient(51, 320, 288);
+    GpBrush *wave = gradient(20, 340, 300);
     for (int i = 0; i < WAVES; i++) {
-        float h = 3 + history[i] * 48;
-        float x = 51 + i * 6.0f, y = 358 - h / 2;
+        float h = 3 + history[i] * 46;
+        float x = 20 + i * 6.0f, y = 364 - h / 2;
         if (history[i] > 0.02f) GdipFillRectangle(g, wave, x, y, 3.5f, h);
         else fill_round(g, 0x30FFFFFF, x, y, 3.5f, 3, 1.5f);
     }
     GdipDeleteBrush(wave);
 
-    /* mute */
     GraphicsState state = begin_button(g, HIT_MUTE);
-    fill_round(g, mix(0x12FFFFFF, C_RED, slide_mute), 40, 396, 310, 46, 23);
-    stroke_round(g, mix(0x22FFFFFF, C_RED, slide_mute), 1, 40, 396, 310, 46, 23);
-    fill_round(g, alpha(0x18FFFFFF, hovering[HIT_MUTE]), 40, 396, 310, 46, 23);
+    fill_round(g, mix(C_CARD, C_RED, slide_mute), 20, 402, 300, 48, 24);
+    fill_round(g, alpha(0x14FFFFFF, hovering[HIT_MUTE]), 20, 402, 300, 48, 24);
     text(g, muted ? L"Unmute   (Ctrl+Alt+M)" : L"Mute   (Ctrl+Alt+M)", 14, 1,
-         muted ? 0xFF2A0A0A : C_TEXT, 40, 408, 310, 1);
-    end_button(g, HIT_MUTE, 23, state);
-
-    /* what the chosen mode means right now */
-    const wchar_t *note, *note2;
-    if (output_mode == VM_MODE_SPEAKERS) {
-        note = L"Playing through your speakers.";
-        note2 = L"Keep the phone away from them to avoid echo.";
-    } else if (mic_routed) {
-        note = L"Voice messages and calls now record this voice.";
-        note2 = L"Your own microphone returns when the phone leaves.";
-    } else {
-        note = L"While the phone is connected, it becomes";
-        note2 = L"the default microphone of Windows.";
-    }
-    text(g, note, 11.5f, 0, C_MUTED, 20, 462, 350, 1);
-    text(g, note2, 11.5f, 0, C_MUTED, 20, 480, 350, 1);
-
-    mode_tiles(g);
-    segments(g, 202, L"NOISE REMOVAL  ·  AI", noise_names, slide_noise, noise_level, HIT_NOISE);
-
-    state = begin_button(g, HIT_AMBIENT);
-    card(g, 390, 276, 370, 46, NULL);
-    fill_round(g, alpha(0x10FFFFFF, hovering[HIT_AMBIENT]), 390, 276, 370, 46, 18);
-    text(g, L"Remove ambient sound", 13, 1, C_TEXT, 404, 281, 260, 0);
-    text(g, L"Only the voice close to the phone", 10.5f, 0, C_MUTED, 404, 299, 260, 0);
-    toggle_switch(g, 700, 287, slide_ambient);
-    end_button(g, HIT_AMBIENT, 18, state);
-
-    segments(g, 330, L"VOICE BOOST", boost_names, slide_boost, boost_level, HIT_BOOST);
-
-    card(g, 390, 404, 370, 106, L"VOICE FILTER");
-    for (int i = 0; i < FX_COUNT; i++) {
-        RectF r = rect_of(HIT_FILTER + i);
-        fill_round(g, 0x50000000, r.X, r.Y, r.Width, r.Height, 12);
-    }
-    gradient_round(g, 402 + slide_filter_x * 88.5f, 432 + slide_filter_y * 36, 80.5f, 31, 12);
-    for (int i = 0; i < FX_COUNT; i++) {
-        int id = HIT_FILTER + i, chosen = voice_filter == i;
-        RectF r = rect_of(id);
-        state = begin_button(g, id);
-        fill_round(g, alpha(0x20FFFFFF, hovering[id]), r.X, r.Y, r.Width, r.Height, 12);
-        text(g, filter_names[i], 12, chosen, chosen ? 0xFFFFFFFF : C_MUTED, r.X, r.Y + 6, r.Width, 1);
-        end_button(g, id, 12, state);
-    }
-
-    state = begin_button(g, HIT_STARTUP);
-    card(g, 390, 518, 370, 42, NULL);
-    fill_round(g, alpha(0x10FFFFFF, hovering[HIT_STARTUP]), 390, 518, 370, 42, 18);
-    text(g, L"Start with Windows", 13, 0, C_TEXT, 404, 529, 220, 0);
-    toggle_switch(g, 700, 527, slide_startup);
-    end_button(g, HIT_STARTUP, 18, state);
+         muted ? 0xFF2A0A0A : C_TEXT, 20, 416, 300, 1);
+    end_button(g, HIT_MUTE, 24, state);
 
     wchar_t host[VM_NAME_MAX + 1] = L"";
     DWORD size = VM_NAME_MAX + 1;
     GetComputerNameExW(ComputerNamePhysicalDnsHostname, host, &size);
-    text(g, host, 11.5f, 1, C_MUTED, 12, 522, 366, 1);
-    text(g, addresses, 11, 0, C_MUTED, 12, 541, 366, 1);
+    text(g, host, 12, 1, C_TEXT, 20, 516, 300, 1);
+    text(g, addresses, 11, 0, C_MUTED, 20, 536, 300, 1);
+
+    /* tabs */
+    fill_round(g, C_CARD, 340, 14, 500, 42, 21);
+    gradient_round(g, 344 + slide_tab * (492.0f / TABS), 18, 492.0f / TABS, 34, 17);
+    for (int i = 0; i < TABS; i++) {
+        RectF r = rect_of(HIT_TAB + i);
+        state = begin_button(g, HIT_TAB + i);
+        text(g, tab_names[i], 13, 1, tab == i ? 0xFFFFFFFF : C_MUTED, r.X, r.Y + 8, r.Width, 1);
+        end_button(g, HIT_TAB + i, 17, state);
+    }
+
+    /* the page slides in from the side */
+    GraphicsState slide = 0;
+    GdipSaveGraphics(g, &slide);
+    GdipTranslateWorldTransform(g, (1 - page) * 40, 0, MatrixOrderPrepend);
+    for (int n = 0; n < CONTROLS; n++)
+        if (controls[n].tab == tab) draw_control(g, n);
+    GdipRestoreGraphics(g, slide);
 }
 
 /* Draws off screen first, so nothing flickers. */
@@ -552,7 +513,7 @@ static int menu_row_y(int index) {
 
 static void paint_menu(GpGraphics *g) {
     GpBrush *accent = gradient(0, 0, (float)menu.width);
-    GdipGraphicsClear(g, 0xFF151829);
+    GdipGraphicsClear(g, C_CARD);
     GdipFillRectangle(g, accent, 0, 0, menu.width, 3);
     GdipDeleteBrush(accent);
     stroke_round(g, 0x30FFFFFF, 1, 0.5f, 0.5f, menu.width - 1.0f, menu.height - 1.0f, 12);
@@ -571,7 +532,7 @@ static void paint_menu(GpGraphics *g) {
         }
         ARGB color = alpha(menu.hover == i ? 0xFFFFFFFF : C_TEXT, t);
         text(g, menu.items[i].label, 13, menu.items[i].checked, color, 34 + x, y + 6, menu.width - 50.0f, 0);
-        if (menu.items[i].checked) fill_circle(g, menu.hover == i ? 0xFFFFFFFF : C_CYAN, 20 + x, y + 16, 4);
+        if (menu.items[i].checked) fill_circle(g, menu.hover == i ? 0xFFFFFFFF : C_ACCENT2, 20 + x, y + 16, 4);
     }
 }
 
@@ -687,13 +648,20 @@ static int popup_menu(const wchar_t *title, const Item *items, int count, POINT 
 
 /* ---- actions ----------------------------------------------------------- */
 
+static int inside(int id, float x, float y) {
+    RectF r = rect_of(id);
+    return x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
+}
+
 static int hit_test(LPARAM lp) {
     float x = GET_X_LPARAM(lp) / scale, y = GET_Y_LPARAM(lp) / scale;
-    if (hypotf(x - POWER_X, y - POWER_Y) <= 74) return HIT_POWER;
-    for (int id = HIT_MUTE; id < HIT_COUNT; id++) {
-        RectF r = rect_of(id);
-        if (x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height) return id;
-    }
+    if (hypotf(x - POWER_X, y - POWER_Y) <= 72) return HIT_POWER;
+    if (inside(HIT_MUTE, x, y)) return HIT_MUTE;
+    for (int i = 0; i < TABS; i++)
+        if (inside(HIT_TAB + i, x, y)) return HIT_TAB + i;
+    for (int n = 0; n < CONTROLS; n++)
+        for (int i = 0; controls[n].tab == tab && i < controls[n].count; i++)
+            if (inside(HIT(n, i), x, y)) return HIT(n, i);
     return HIT_NONE;
 }
 
@@ -726,7 +694,7 @@ static void toggle_autostart(void) {
     starts_with_windows = autostart_enabled();
 }
 
-static void choose_output(int sink) {
+static void choose_output(int sink, RectF r) {
     static Device devices[MAX_DEVICES];
     static Item items[MENU_ITEMS];
     int n = list_devices(eRender, devices), count = 0;
@@ -736,17 +704,10 @@ static void choose_output(int sink) {
         if (sink == SINK_SPEAKERS && wcsstr(devices[i].name, L"CABLE")) continue;
         items[count++] = (Item){ 100 + i, !wcscmp(devices[i].name, selected_name[sink]), devices[i].name };
     }
-    if (sink == SINK_MIC) {
-        items[count++] = (Item){ 0, 0, NULL };
-        items[count++] = (Item){ 1, 0, L"Get VB-CABLE (virtual microphone)…" };
-    }
-    RectF r = rect_of(HIT_DEV_MIC + sink);
     POINT at = { (LONG)(r.X * scale), (LONG)((r.Y + r.Height + 4) * scale) };
     ClientToScreen(window, &at);
     int chosen = popup_menu(sink == SINK_MIC ? L"VIRTUAL CABLE" : L"SPEAKERS", items, count, at, (int)r.Width);
-    if (chosen == 1) {
-        ShellExecuteW(window, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
-    } else if (chosen == 2) {
+    if (chosen == 2) {
         RegDeleteKeyValueW(HKEY_CURRENT_USER, APP_KEY, device_value[sink]);
         select_device(sink, NULL);
     } else if (chosen >= 100) {
@@ -792,20 +753,34 @@ static void tray_menu(void) {
 }
 
 static void click(int id) {
-    if (id >= HIT_FILTER) change(VM_KEY_FILTER, id - HIT_FILTER);
-    else if (id >= HIT_BOOST) change(VM_KEY_BOOST, id - HIT_BOOST);
-    else if (id >= HIT_NOISE) change(VM_KEY_NOISE, id - HIT_NOISE);
-    else if (id >= HIT_MODE) change(VM_KEY_MODE, id - HIT_MODE);
-    else if (id == HIT_POWER) toggle_power();
+    if (id == HIT_POWER) toggle_power();
     else if (id == HIT_MUTE) change(VM_KEY_MUTE, !muted);
-    else if (id == HIT_STARTUP) toggle_autostart();
-    else if (id == HIT_AMBIENT) change(VM_KEY_AMBIENT, !ambient);
-    else if (id == HIT_DEV_MIC) choose_output(SINK_MIC);
-    else if (id == HIT_DEV_SPEAKERS) choose_output(SINK_SPEAKERS);
+    else if (id < 32) {
+        if (tab != id - HIT_TAB) { tab = id - HIT_TAB; page = 0; }
+    } else {
+        const Control *c = &controls[id / 32 - 1];
+        if (c->kind == DEVICE) choose_output(c->key, rect_of(id));
+        else if (c->key == UI_STARTUP) toggle_autostart();
+        else if (c->key == UI_CABLE)
+            ShellExecuteW(window, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
+        else if (c->kind == SWITCH) change(c->key, !value_of(c->key));
+        else change(c->key, id % 32);
+    }
 }
 
 static void approach(float *value, float target, float speed) {
     *value += (target - *value) * speed;
+}
+
+/* Where the highlights and knobs belong. */
+static void slide_controls(float speed) {
+    for (int n = 0; n < CONTROLS; n++) {
+        const Control *c = &controls[n];
+        if (c->kind == BUTTON || c->kind == DEVICE) continue;
+        int v = value_of(c->key);
+        approach(&slide_x[n], (float)(c->kind == GRID ? v % 4 : v), speed);
+        approach(&slide_y[n], (float)(c->kind == GRID ? v / 4 : 0), speed);
+    }
 }
 
 /* One animation frame. Settings changed from the phone glide the same way. */
@@ -819,14 +794,10 @@ static void animate(void) {
     }
     if (ripple_t < 1) ripple_t += 0.045f;
     approach(&intro, 1, 0.12f);
-    approach(&slide_mode, (float)output_mode, 0.2f);
-    approach(&slide_noise, (float)noise_level, 0.22f);
-    approach(&slide_boost, (float)boost_level, 0.22f);
-    approach(&slide_filter_x, (float)(voice_filter % 4), 0.22f);
-    approach(&slide_filter_y, (float)(voice_filter / 4), 0.22f);
-    approach(&slide_ambient, ambient != 0, 0.22f);
-    approach(&slide_startup, (float)starts_with_windows, 0.22f);
+    approach(&page, 1, 0.2f);
+    approach(&slide_tab, (float)tab, 0.22f);
     approach(&slide_mute, muted != 0, 0.22f);
+    slide_controls(0.22f);
 }
 
 /* Sizes the window for the monitor it is on, smaller if the screen is too low. */
@@ -874,13 +845,7 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         Shell_NotifyIconW(NIM_ADD, &tray);
         local_addresses(addresses, 128);
         starts_with_windows = autostart_enabled();
-        slide_mode = (float)output_mode;
-        slide_noise = (float)noise_level;
-        slide_boost = (float)boost_level;
-        slide_filter_x = (float)(voice_filter % 4);
-        slide_filter_y = (float)(voice_filter / 4);
-        slide_ambient = ambient != 0;
-        slide_startup = (float)starts_with_windows;
+        slide_controls(1);
         RegisterHotKey(w, HOTKEY_MUTE, MOD_CONTROL | MOD_ALT | 0x4000 /* no repeat */, 'M');
         SetTimer(w, 1, FRAME_MS, NULL);
         return 0;
@@ -1003,7 +968,7 @@ static int run_ui(HINSTANCE inst, int show) {
     HWND w = CreateWindowW(WINDOW_CLASS, L"VoXCam", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                            CW_USEDEFAULT, CW_USEDEFAULT, UI_W, UI_H, NULL, NULL, inst, NULL);
     BOOL dark = TRUE;
-    COLORREF caption = RGB(0x1B, 0x14, 0x40);
+    COLORREF caption = RGB(0x0A, 0x0B, 0x10);
     DwmSetWindowAttribute(w, 20 /* dark title bar */, &dark, sizeof dark);
     DwmSetWindowAttribute(w, 35 /* caption colour, Windows 11 */, &caption, sizeof caption);
     fit(w, (UINT)(scale * 96 + 0.5f));

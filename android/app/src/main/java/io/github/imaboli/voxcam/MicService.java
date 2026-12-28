@@ -110,7 +110,7 @@ public class MicService extends Service {
                 new Intent(this, MicService.class).setAction(MUTE), PendingIntent.FLAG_IMMUTABLE);
         String name = computer;
         return b.setSmallIcon(R.drawable.ic_notification)
-                .setColor(getColor(R.color.violet))
+                .setColor(getColor(R.color.accent))
                 .setContentTitle("VoXCam — " + getString(Ui.title(state)))
                 .setContentText(name != null ? name : getString(Ui.detail(state)))
                 .setContentIntent(open)

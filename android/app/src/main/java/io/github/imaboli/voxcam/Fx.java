@@ -24,16 +24,16 @@ final class Fx {
         return shape;
     }
 
-    /** A translucent card with a hairline border. */
+    /** A solid card with a hairline border. */
     static GradientDrawable glass(Context c, float radius) {
-        GradientDrawable shape = pill(c, 0x0EFFFFFF, radius);
-        shape.setStroke(dp(c, 1), 0x18FFFFFF);
+        GradientDrawable shape = pill(c, c.getColor(R.color.card), radius);
+        shape.setStroke(dp(c, 1), 0x12FFFFFF);
         return shape;
     }
 
     static GradientDrawable gradient(Context c, float radius) {
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{c.getColor(R.color.violet), c.getColor(R.color.cyan)});
+                new int[]{c.getColor(R.color.accent), c.getColor(R.color.accent2)});
         shape.setCornerRadius(dp(c, radius));
         return shape;
     }

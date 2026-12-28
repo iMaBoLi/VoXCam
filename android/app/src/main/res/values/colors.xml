@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The palette shared with the Windows app. -->
 <resources>
-    <color name="bg">#0F1220</color>
-    <color name="bg_top">#1B1440</color>
-    <color name="red">#F87171</color>
-    <color name="card">#1A1E33</color>
-    <color name="off">#2A2F4A</color>
-    <color name="track_off">#3A4064</color>
-    <color name="text">#F1F3FF</color>
-    <color name="muted">#8B91B5</color>
-    <color name="violet">#7C5CFF</color>
-    <color name="cyan">#22D3EE</color>
-    <color name="green">#34D399</color>
-    <color name="amber">#FBBF24</color>
+    <color name="bg">#0A0B10</color>
+    <color name="card">#14161F</color>
+    <color name="track">#0C0D13</color>
+    <color name="off">#232634</color>
+    <color name="text">#F5F6FA</color>
+    <color name="muted">#8A90A6</color>
+    <color name="accent">#FF4D6D</color>
+    <color name="accent2">#FFB03A</color>
+    <color name="blue">#5AC8FA</color>
+    <color name="green">#3DDC97</color>
+    <color name="amber">#FFC857</color>
+    <color name="red">#FF5A5F</color>
 </resources>

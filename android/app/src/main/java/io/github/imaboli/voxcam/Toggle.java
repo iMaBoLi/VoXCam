@@ -45,9 +45,9 @@ final class Toggle extends LinearLayout {
             @Override
             protected void onDraw(Canvas c) {
                 float h = getHeight(), w = getWidth();
-                paint.setColor(getContext().getColor(R.color.track_off));
+                paint.setColor(getContext().getColor(R.color.off));
                 c.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
-                paint.setColor(getContext().getColor(R.color.violet));
+                paint.setColor(getContext().getColor(R.color.accent));
                 paint.setAlpha((int) (255 * Math.max(0, Math.min(1, position))));
                 c.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
                 paint.setColor(0xFFFFFFFF);

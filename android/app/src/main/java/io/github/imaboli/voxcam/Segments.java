@@ -30,7 +30,7 @@ final class Segments extends ViewGroup {
         height = Fx.dp(context, heightDp);
         gap = Fx.dp(context, 6);
         thumb = Fx.gradient(context, 14);
-        cell = Fx.pill(context, 0x40000000, 14);
+        cell = Fx.pill(context, context.getColor(R.color.track), 14);
         setWillNotDraw(false);
 
         items = new TextView[labels.length];

@@ -38,6 +38,8 @@ public class MainActivity extends Activity {
     private Backdrop backdrop;
     private LinearLayout modeCard, noiseCard, boostCard, filterCard;
     private int shownChip, shownMute = -1;
+    private Segments tabs;
+    private LinearLayout[] pages;
 
     private List<Link.Computer> found = Collections.emptyList();
     private boolean visible, searching, searched;
@@ -104,6 +106,17 @@ public class MainActivity extends Activity {
         mute.setOnClickListener(v -> send(Protocol.KEY_MUTE, MicService.muted ? 0 : 1));
         add(page, mute, 8);
 
+        tabs = new Segments(this, 2, 40, this::showTab,
+                getString(R.string.tab_audio), getString(R.string.tab_settings));
+        add(page, tabs, 16);
+        pages = new LinearLayout[2];
+        for (int i = 0; i < pages.length; i++) {
+            pages[i] = new LinearLayout(this);
+            pages[i].setOrientation(LinearLayout.VERTICAL);
+            add(page, pages[i], 0);
+        }
+        LinearLayout audio = pages[0], settings = pages[1];
+
         mode = new Segments(this, 3, 74, i -> send(Protocol.KEY_MODE, i),
                 getString(R.string.mode_mic), getString(R.string.mode_speakers), getString(R.string.mode_both));
         int[] icons = {R.drawable.ic_mode_mic, R.drawable.ic_mode_speakers, R.drawable.ic_mode_both};
@@ -113,25 +126,25 @@ public class MainActivity extends Activity {
             mode.item(i).getCompoundDrawables()[1].mutate().setTint(getColor(R.color.muted));
         }
         modeCard = section(R.string.mode, mode);
-        add(page, modeCard, 12);
+        add(audio, modeCard, 12);
         noise = new Segments(this, 3, 40, i -> send(Protocol.KEY_NOISE, i),
                 getString(R.string.off), getString(R.string.normal), getString(R.string.max));
         noiseCard = section(R.string.noise, noise);
-        add(page, noiseCard, 12);
+        add(audio, noiseCard, 12);
         ambient = new Toggle(this, R.string.ambient, R.string.ambient_hint);
         ambient.setOnClickListener(v -> send(Protocol.KEY_AMBIENT, ambient.isChecked() ? 0 : 1));
-        add(page, ambient, 12);
+        add(audio, ambient, 12);
         boost = new Segments(this, 3, 40, i -> send(Protocol.KEY_BOOST, i),
                 getString(R.string.normal), getString(R.string.loud), getString(R.string.max));
         boostCard = section(R.string.boost, boost);
-        add(page, boostCard, 12);
+        add(audio, boostCard, 12);
         int[] filterNames = {R.string.natural, R.string.deep, R.string.thin, R.string.chipmunk,
                 R.string.monster, R.string.robot, R.string.radio, R.string.echo};
         CharSequence[] filters = new CharSequence[filterNames.length];
         for (int i = 0; i < filterNames.length; i++) filters[i] = getString(filterNames[i]);
         filter = new Segments(this, 4, 40, i -> send(Protocol.KEY_FILTER, i), filters);
         filterCard = section(R.string.filter, filter);
-        add(page, filterCard, 12);
+        add(audio, filterCard, 12);
 
         LinearLayout computerCard = card();
         add(computerCard, label(getString(R.string.computer), 11, R.color.muted, true), 0);
@@ -142,7 +155,7 @@ public class MainActivity extends Activity {
         computerCard.setOnClickListener(v -> chooseComputer());
         computerCard.setBackground(Fx.ripple(this, Fx.glass(this, 18), 18));
         Fx.bouncy(computerCard);
-        add(page, computerCard, 12);
+        add(settings, computerCard, 12);
 
         Toggle auto = new Toggle(this, R.string.auto_start, 0);
         auto.setChecked(prefs.getBoolean("autostart", false), false);
@@ -150,8 +163,10 @@ public class MainActivity extends Activity {
             auto.setChecked(!auto.isChecked(), true);
             prefs.edit().putBoolean("autostart", auto.isChecked()).apply();
         });
-        add(page, auto, 12);
+        add(settings, auto, 12);
         Fx.bouncy(mute);
+
+        showTab(0);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -168,6 +183,15 @@ public class MainActivity extends Activity {
         if (saved == null && prefs.getBoolean("autostart", false) && !MicService.running) {
             handler.post(this::toggle);
         }
+    }
+
+    private void showTab(int index) {
+        tabs.select(index);
+        for (int i = 0; i < pages.length; i++) {
+            pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
+        }
+        pages[index].setAlpha(1);
+        Fx.appear(pages[index], 0);
     }
 
     private String version() {
@@ -247,7 +271,7 @@ public class MainActivity extends Activity {
                 : muted ? R.string.chip_muted : R.string.chip_connected;
         if (badge != shownChip) {
             shownChip = badge;
-            int tone = getColor(!on ? R.color.muted : !connected ? R.color.cyan
+            int tone = getColor(!on ? R.color.muted : !connected ? R.color.blue
                     : muted ? R.color.red : R.color.green);
             chip.setText(getString(badge));
             chip.setTextColor(tone);

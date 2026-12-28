@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="tab_audio">Audio</string>
+    <string name="tab_settings">Settings</string>
     <string name="noise">NOISE REMOVAL  ·  AI</string>
     <string name="mode">COMPUTER OUTPUT</string>
     <string name="mode_mic">Voice &amp; calls</string>

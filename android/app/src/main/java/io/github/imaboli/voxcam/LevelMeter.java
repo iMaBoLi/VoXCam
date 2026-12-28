@@ -17,8 +17,8 @@ final class LevelMeter extends View {
 
     LevelMeter(Context context) {
         super(context);
-        gradient = new LinearGradient(0, 0, 288, 288, context.getColor(R.color.violet),
-                context.getColor(R.color.cyan), Shader.TileMode.CLAMP);
+        gradient = new LinearGradient(0, 0, 288, 288, context.getColor(R.color.accent),
+                context.getColor(R.color.accent2), Shader.TileMode.CLAMP);
     }
 
     /** Called for every animation frame. */
