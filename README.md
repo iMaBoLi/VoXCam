@@ -1,63 +1,78 @@
-# Voice
+<p align="center"><img src="docs/banner.svg" alt="VoXCam" width="800"></p>
 
-Use your Android phone as a microphone for your Windows PC. Two small apps with one design. The only third-party code is [RNNoise](https://github.com/xiph/rnnoise) (v0.2, BSD licence) in `windows/rnnoise/`.
+<p align="center">
+<img src="https://img.shields.io/badge/version-1.0.0-ff4d6d" alt="version 1.0.0">
+<img src="https://img.shields.io/badge/Android-6%2B-3ddc84" alt="Android 6+">
+<img src="https://img.shields.io/badge/Windows-10%2F11-0078d4" alt="Windows 10/11">
+<img src="https://img.shields.io/badge/Wi--Fi%20%7C%20USB-ffb03a" alt="Wi-Fi or USB">
+</p>
 
-**Download:** get `Voice.exe` and `Voice.apk` from [Releases](https://github.com/iMaBoLi/Voice/releases/latest). Use the same version of both (1.2.1 does not connect to older versions).
+**VoXCam** turns your Android phone into a microphone and camera for your Windows PC, over Wi-Fi or a USB cable.
 
-## Features
+## ✨ Features
 
-- AI noise removal (Off / Normal / Max) with RNNoise: fans, hiss, traffic and keyboard are filtered out, pauses are silent.
-- Voice boost (Normal / Loud / Max): automatic gain, compressor, presence boost and a look-ahead limiter; as loud as possible without clipping.
-- Voice filters: deep, thin, chipmunk, monster, robot, radio and echo.
-- Ambient removal: only the voice close to the phone gets through.
-- Three output modes, chosen on either side: **Voice & calls**, **Speakers** or **Both**.
-- Mute from the phone screen, its notification, the PC window, the tray or `Ctrl+Alt+M`.
-- All of these stay in sync between the two apps.
-- Automatic discovery of the computer, live waveform, session timer, weak network warning.
-- Starts with Windows (in the tray); the phone can start the microphone when the app opens.
-- One big power button on both sides, animated controls and matching menus.
+### 🎙️ Audio
+- AI noise removal (Off / Normal / Max) with [RNNoise](https://github.com/xiph/rnnoise)
+- Voice boost with automatic gain, compressor and limiter, plus manual gain
+- Ambient removal: only the voice near the phone gets through
+- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, telephone, megaphone, cave
+- Output to **Voice & calls** (virtual cable), **Speakers** or **Both**
+- Mute from the phone, its notification, the PC window, the tray or `Ctrl+Alt+M`
 
-## Output modes
+### 📷 Video
+- Live camera in its own resizable window on the PC
+- 480p / 720p / 1080p, 15 / 30 / 60 fps, three quality levels
+- Front or back camera, torch, 1× / 2× / 4× zoom
+- Mirror, rotate, fullscreen, always on top, snapshot
 
-| Mode | Where the voice goes |
-|------|----------------------|
-| Voice & calls | Into the virtual cable. While the phone is connected, `CABLE Output` is made the default Windows microphone, so voice messages in Telegram Desktop and calls record it. Your own microphone is restored when the phone leaves, the mode changes or the app exits. |
-| Speakers | Out of the speakers (the Windows default, or the device you pick). Keep the phone away from them to avoid echo. |
-| Both | Both of the above. |
+### ⚡ Connection
+- Automatic discovery and fast reconnect on Wi-Fi
+- USB cable through ADB (or USB tethering)
+- Every setting stays in sync between both apps
 
-An app that has a particular microphone selected in its own settings ignores the Windows default: choose *Default* or `CABLE Output` there.
+## 🔌 How it works
 
-## One-time setup: virtual audio cable
+```mermaid
+flowchart LR
+  P[📱 Phone] -- "audio · UDP / TCP 50005" --> C[💻 PC]
+  P -- "video · TCP 50006" --> C
+  C -- "settings" --> P
+  C --> V[VB-CABLE → calls]
+  C --> S[Speakers]
+  C --> W[Video window]
+```
 
-Windows only treats sound as a microphone if it comes from an audio driver. Writing our own would need a paid Microsoft signature, so install [VB-CABLE](https://vb-audio.com/Cable/) (free and small) once:
+## 🚀 Setup
 
-1. Extract the download, right-click `VBCABLE_Setup_x64.exe`, *Run as administrator*.
-2. Restart Windows.
+1. Install [VB-CABLE](https://vb-audio.com/Cable/) on the PC (run as administrator, then restart).
+2. Run `VoXCam.exe` and allow it in the firewall.
+3. Install `VoXCam.apk` and tap the power button.
 
-## Use
+### Wi-Fi
+Put both devices on the same network. If the PC is not found, tap the computer card and type the IP shown in the Windows window.
 
-1. Run `Voice.exe` from a folder where it can stay (it registers itself to start with Windows). If the firewall asks, choose **Allow**. The cable should be `CABLE Input` (selected automatically). Closing the window keeps it in the tray; exit from the tray icon.
-2. Put the phone and the PC on the same Wi-Fi. For a USB cable, turn on **USB tethering** on the phone.
-3. Install `Voice.apk` and tap the power button.
-4. Keep the **Voice & calls** mode. Apps set to the default microphone (Telegram Desktop) use it; in others choose **CABLE Output**.
+### USB cable
+1. Enable **USB debugging** in the phone's developer options.
+2. Put [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) `adb.exe` (with its DLLs) next to `VoXCam.exe`, or have `adb` in `PATH`.
+3. Plug in the cable, allow debugging on the phone, and switch the phone to **USB**.
 
-If the computer is not found, tap the *Computer* card on the phone and enter the IP address shown at the bottom of the Windows window.
+Without ADB, turning on **USB tethering** also works with the Wi-Fi mode.
 
-Audio is not encrypted: use it only on networks you trust.
+### Using the camera in Telegram, Zoom, …
+VoXCam does not install a virtual webcam driver. Add the video window as a *Window Capture* source in [OBS](https://obsproject.com/) and press **Start Virtual Camera**.
 
-## Build
+## 🛠️ Build
 
-- Windows: `windows/build.sh` (MinGW-w64). Unit tests: `gcc -O2 windows/test.c windows/rnnoise/*.c -o test -lm && ./test`
-- Android: `android/build.sh` (no Gradle needed; variables are described in the file), or open `android/` in Android Studio.
-- Phone networking against a running `Voice.exe`: see `android/test/LinkTest.java`.
-- Icons of both apps: `tools/make_icons.py` (needs Pillow).
-
-`.github/workflows/build.yml` builds both, but GitHub Actions is currently disabled for this account.
+| | Command |
+|---|---|
+| Windows (MinGW-w64) | `windows/build.sh` |
+| Android (no Gradle) | `android/build.sh`, or open `android/` in Android Studio |
+| Unit tests | `gcc -O2 windows/test.c windows/rnnoise/*.c -o test -lm && ./test` |
+| Icons (Pillow) | `python tools/make_icons.py` |
 
 Protocol: [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md)
 
-## Status
+> 🔒 Audio and video are **not encrypted**: use VoXCam only on networks you trust.
 
-- Unit tests of the audio processing (noise, ambient removal, filters, limiter, jitter buffer, packets) and a run on computer-generated English speech with added noise pass.
-- `Voice.exe` 1.2.1 was run under Wine: the window, mode switching, a popup menu and a session with the phone's networking code. The Android screens were rendered with Robolectric.
-- Not yet tried on a real phone or real Windows; switching the default Windows microphone and playing through a real VB-CABLE are untested.
+## 📄 Credits
+RNNoise (BSD licence) in `windows/rnnoise/`.
