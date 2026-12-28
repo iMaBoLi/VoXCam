@@ -51,7 +51,8 @@ public class MainActivity extends Activity {
         public void run() {
             render();
             long now = System.currentTimeMillis();
-            if (!MicService.running && !prefs.getBoolean("fixed", false) && now >= nextSearch) search();
+            if (!MicService.running && !prefs.getBoolean("fixed", false) && !prefs.getBoolean("usb", false)
+                    && now >= nextSearch) search();
             handler.postDelayed(this, 33);
         }
     };
@@ -160,6 +161,19 @@ public class MainActivity extends Activity {
         computerCard.setBackground(Fx.ripple(this, Fx.glass(this, 18), 18));
         Fx.bouncy(computerCard);
         add(settings, computerCard, 12);
+
+        Toggle cable = new Toggle(this, R.string.usb, R.string.usb_hint);
+        cable.setChecked(prefs.getBoolean("usb", false), false);
+        cable.setOnClickListener(v -> {
+            if (MicService.running) {
+                Toast.makeText(this, R.string.usb_off_first, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            cable.setChecked(!cable.isChecked(), true);
+            prefs.edit().putBoolean("usb", cable.isChecked()).apply();
+            nextSearch = 0;
+        });
+        add(settings, cable, 12);
 
         Toggle auto = new Toggle(this, R.string.auto_start, 0);
         auto.setChecked(prefs.getBoolean("autostart", false), false);
@@ -349,7 +363,9 @@ public class MainActivity extends Activity {
             prefs.edit().putString("computer", name).apply();
         }
         String shown;
-        if (fixed) {
+        if (prefs.getBoolean("usb", false)) {
+            shown = getString(R.string.usb);
+        } else if (fixed) {
             shown = prefs.getString("address", "") + (on && name != null ? "  ·  " + name : "");
         } else if (on) {
             shown = MicService.computer != null ? MicService.computer : getString(R.string.searching);
@@ -402,7 +418,7 @@ public class MainActivity extends Activity {
     }
 
     private void chooseComputer() {
-        if (MicService.running) return;
+        if (MicService.running || prefs.getBoolean("usb", false)) return;
         boolean fixed = prefs.getBoolean("fixed", false);
         Sheet sheet = new Sheet(this, R.string.computer);
         for (Link.Computer c : found) {
@@ -470,7 +486,8 @@ public class MainActivity extends Activity {
         Intent intent = new Intent(this, MicService.class)
                 .putExtra("computer", prefs.getString("computer", null))
                 .putExtra("address", prefs.getString("address", null))
-                .putExtra("fixed", prefs.getBoolean("fixed", false));
+                .putExtra("fixed", prefs.getBoolean("fixed", false))
+                .putExtra("usb", prefs.getBoolean("usb", false));
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
         else startService(intent);
     }

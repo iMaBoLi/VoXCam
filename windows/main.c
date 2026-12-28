@@ -424,8 +424,12 @@ static unsigned __stdcall audio_thread(void *arg) {
 
 /* ---- network ----------------------------------------------------------- */
 
-static void reply(SOCKET s, const struct sockaddr_in *to, int type, int flags) {
-    uint8_t p[VM_HEADER + VM_STATE + VM_NAME_MAX * 3] = { 'V', 'M', VM_VERSION };
+/* A phone on the network (UDP), or on the USB cable (TCP through adb). */
+typedef struct { SOCKET s; struct sockaddr_in addr; int tcp; } Peer;
+
+static void reply(const Peer *to, int type, int flags) {
+    uint8_t buffer[2 + VM_HEADER + VM_STATE + VM_NAME_MAX * 3] = { 0, 0, 'V', 'M', VM_VERSION };
+    uint8_t *p = buffer + 2;            /* room for the length on TCP */
     wchar_t name[VM_NAME_MAX + 1] = L"PC";
     DWORD size = VM_NAME_MAX + 1;
     GetComputerNameExW(ComputerNamePhysicalDnsHostname, name, &size);
@@ -441,102 +445,120 @@ static void reply(SOCKET s, const struct sockaddr_in *to, int type, int flags) {
     for (int key = VM_KEY_CAMERA; key < VM_KEYS; key++) p[VM_HEADER + key] = (uint8_t)extra[key];
     int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)p + VM_HEADER + VM_STATE,
                                 VM_NAME_MAX * 3, NULL, NULL);
-    sendto(s, (char *)p, VM_HEADER + VM_STATE + (n ? n - 1 : 0), 0, (const struct sockaddr *)to, sizeof *to);
+    int size = VM_HEADER + VM_STATE + (n ? n - 1 : 0);
+    if (to->tcp) {
+        buffer[0] = (uint8_t)size;
+        buffer[1] = (uint8_t)(size >> 8);
+        send(to->s, (char *)buffer, size + 2, 0);
+    } else {
+        sendto(to->s, (char *)p, size, 0, (const struct sockaddr *)&to->addr, sizeof to->addr);
+    }
 }
 
+/* One packet of either transport; net_lock is held. */
+static void handle(const Peer *from, const uint8_t *p, int len) {
+    static struct sockaddr_in owner;
+    static uint16_t last_seq;
+    static int have_seq, received, missed;
+    uint16_t seq = 0;
+    int type = vm_parse(p, len, &seq);
+    if (type == VM_DISCOVER) { reply(from, VM_OFFER, 0); return; }
+    if (type != VM_AUDIO && type != VM_HELLO && type != VM_BYE && type != VM_SET) return;
+
+    int active = phone_connected();
+    int same = from->addr.sin_addr.s_addr == owner.sin_addr.s_addr &&
+               from->addr.sin_port == owner.sin_port;
+    if (active && !same) {                     /* one phone at a time */
+        if (type == VM_HELLO) reply(from, VM_STATUS, VM_BUSY);
+        return;
+    }
+    if (type == VM_BYE) {
+        /* stopped on purpose: the next start is not muted */
+        if (same) {
+            last_seen_tick = 0;
+            peak = 0;
+            muted = 0;
+            extra[VM_KEY_CAMERA] = extra[VM_KEY_TORCH] = 0;
+        }
+        return;
+    }
+    if (!active) {                             /* a new session */
+        owner = from->addr;
+        owner_ip = (LONG)from->addr.sin_addr.s_addr;
+        have_seq = 0;
+        dsp_reset(&dsp);
+        received = missed = 0;
+        loss = 0;
+        session_start = GetTickCount();
+        EnterCriticalSection(&lock);
+        for (int i = 0; i < SINKS; i++) jitter[i].count = jitter[i].head = jitter[i].playing = 0;
+        phone_name[0] = 0;
+        LeaveCriticalSection(&lock);
+    }
+    DWORD now = GetTickCount();
+    last_seen_tick = now ? now : 1;
+
+    if (type == VM_SET) {
+        if (len >= VM_HEADER + 2) apply(p[VM_HEADER], p[VM_HEADER + 1]);
+        reply(from, VM_STATUS, 0);
+        return;
+    }
+    if (type == VM_HELLO) {
+        wchar_t name[VM_NAME_MAX + 1] = { 0 };
+        int n = len - VM_HEADER > VM_NAME_MAX ? VM_NAME_MAX : len - VM_HEADER;
+        if (n > 0) MultiByteToWideChar(CP_UTF8, 0, (char *)p + VM_HEADER, n, name, VM_NAME_MAX);
+        EnterCriticalSection(&lock);
+        lstrcpynW(phone_name, name, VM_NAME_MAX + 1);
+        LeaveCriticalSection(&lock);
+        reply(from, VM_STATUS, 0);
+        return;
+    }
+
+    if (!enabled || muted) { have_seq = 0; return; }
+    if (have_seq && !vm_seq_is_new(seq, last_seq)) return;
+    if (have_seq) {
+        int gap = (uint16_t)(seq - last_seq) - 1;
+        if (gap > 0 && gap < 500) missed += gap;
+    }
+    if (++received >= 200) {                   /* every 2 seconds */
+        loss = missed * 100 / (received + missed);
+        received = missed = 0;
+    }
+    have_seq = 1;
+    last_seq = seq;
+    int16_t samples[VM_SAMPLES];
+    int max = 0;
+    memcpy(samples, p + VM_HEADER, sizeof samples);
+    dsp_process(&dsp, samples, noise_level, boost_level, ambient, voice_filter);
+    for (int i = 0; i < VM_SAMPLES; i++) {
+        int v = samples[i] < 0 ? -samples[i] : samples[i];
+        if (v > max) max = v;
+    }
+    EnterCriticalSection(&lock);
+    for (int i = 0; i < SINKS; i++)
+        if (sink_wanted(i)) jb_push(&jitter[i], samples, VM_SAMPLES);
+    LeaveCriticalSection(&lock);
+    peak = max;
+}
+
+static CRITICAL_SECTION net_lock;
+
 static unsigned __stdcall net_thread(void *arg) {
-    SOCKET s = (SOCKET)(UINT_PTR)arg;
-    struct sockaddr_in from, owner = { 0 };
-    uint16_t last_seq = 0;
-    int have_seq = 0, received = 0, missed = 0;
+    Peer from = { (SOCKET)(UINT_PTR)arg, { 0 }, 0 };
     for (;;) {
         uint8_t p[VM_AUDIO_SIZE + 1];
-        int fromlen = sizeof from;
-        uint16_t seq = 0;
-        int len = recvfrom(s, (char *)p, sizeof p, 0, (struct sockaddr *)&from, &fromlen);
+        int fromlen = sizeof from.addr;
+        int len = recvfrom(from.s, (char *)p, sizeof p, 0, (struct sockaddr *)&from.addr, &fromlen);
         if (len == SOCKET_ERROR) { Sleep(10); continue; }
-        int type = vm_parse(p, len, &seq);
-        if (type == VM_DISCOVER) { reply(s, &from, VM_OFFER, 0); continue; }
-        if (type != VM_AUDIO && type != VM_HELLO && type != VM_BYE && type != VM_SET) continue;
-
-        int active = phone_connected();
-        int same = from.sin_addr.s_addr == owner.sin_addr.s_addr && from.sin_port == owner.sin_port;
-        if (active && !same) {                     /* one phone at a time */
-            if (type == VM_HELLO) reply(s, &from, VM_STATUS, VM_BUSY);
-            continue;
-        }
-        if (type == VM_BYE) {
-            /* stopped on purpose: the next start is not muted */
-            if (same) {
-                last_seen_tick = 0;
-                peak = 0;
-                muted = 0;
-                extra[VM_KEY_CAMERA] = extra[VM_KEY_TORCH] = 0;
-            }
-            continue;
-        }
-        if (!active) {                             /* a new session */
-            owner = from;
-            owner_ip = (LONG)from.sin_addr.s_addr;
-            have_seq = 0;
-            dsp_reset(&dsp);
-            received = missed = 0;
-            loss = 0;
-            session_start = GetTickCount();
-            EnterCriticalSection(&lock);
-            for (int i = 0; i < SINKS; i++) jitter[i].count = jitter[i].head = jitter[i].playing = 0;
-            phone_name[0] = 0;
-            LeaveCriticalSection(&lock);
-        }
-        DWORD now = GetTickCount();
-        last_seen_tick = now ? now : 1;
-
-        if (type == VM_SET) {
-            if (len >= VM_HEADER + 2) apply(p[VM_HEADER], p[VM_HEADER + 1]);
-            reply(s, &from, VM_STATUS, 0);
-            continue;
-        }
-        if (type == VM_HELLO) {
-            wchar_t name[VM_NAME_MAX + 1] = { 0 };
-            int n = len - VM_HEADER > VM_NAME_MAX ? VM_NAME_MAX : len - VM_HEADER;
-            if (n > 0) MultiByteToWideChar(CP_UTF8, 0, (char *)p + VM_HEADER, n, name, VM_NAME_MAX);
-            EnterCriticalSection(&lock);
-            lstrcpynW(phone_name, name, VM_NAME_MAX + 1);
-            LeaveCriticalSection(&lock);
-            reply(s, &from, VM_STATUS, 0);
-            continue;
-        }
-
-        if (!enabled || muted) { have_seq = 0; continue; }
-        if (have_seq && !vm_seq_is_new(seq, last_seq)) continue;
-        if (have_seq) {
-            int gap = (uint16_t)(seq - last_seq) - 1;
-            if (gap > 0 && gap < 500) missed += gap;
-        }
-        if (++received >= 200) {                   /* every 2 seconds */
-            loss = missed * 100 / (received + missed);
-            received = missed = 0;
-        }
-        have_seq = 1;
-        last_seq = seq;
-        int16_t samples[VM_SAMPLES];
-        int max = 0;
-        memcpy(samples, p + VM_HEADER, sizeof samples);
-        dsp_process(&dsp, samples, noise_level, boost_level, ambient, voice_filter);
-        for (int i = 0; i < VM_SAMPLES; i++) {
-            int v = samples[i] < 0 ? -samples[i] : samples[i];
-            if (v > max) max = v;
-        }
-        EnterCriticalSection(&lock);
-        for (int i = 0; i < SINKS; i++)
-            if (sink_wanted(i)) jb_push(&jitter[i], samples, VM_SAMPLES);
-        LeaveCriticalSection(&lock);
-        peak = max;
+        EnterCriticalSection(&net_lock);
+        handle(&from, p, len);
+        LeaveCriticalSection(&net_lock);
     }
     return 0;
 }
 
 #include "video.h"
+#include "usb.h"
 #include "ui.h"
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
@@ -557,6 +579,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     InitializeCriticalSection(&lock);
     InitializeCriticalSection(&video_lock);
+    InitializeCriticalSection(&net_lock);
     WSAStartup(MAKEWORD(2, 2), &wsa);
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     struct sockaddr_in addr = { 0 };
@@ -592,5 +615,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     if (video != INVALID_SOCKET)
         _beginthreadex(NULL, 0, video_thread, (void *)(UINT_PTR)video, 0, NULL);
     _beginthreadex(NULL, 0, net_thread, (void *)(UINT_PTR)s, 0, NULL);
+    SOCKET cable = listen_tcp(VM_PORT);
+    if (cable != INVALID_SOCKET)
+        _beginthreadex(NULL, 0, cable_thread, (void *)(UINT_PTR)cable, 0, NULL);
+    _beginthreadex(NULL, 0, adb_thread, NULL, 0, NULL);
     return run_ui(inst, in_tray ? SW_HIDE : show);
 }

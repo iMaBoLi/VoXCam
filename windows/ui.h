@@ -34,7 +34,7 @@ static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Settings"
 /* ---- the controls ------------------------------------------------------- */
 
 enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
-enum { UI_STARTUP = 100, UI_CABLE };          /* settings of this window only */
+enum { UI_STARTUP = 100, UI_CABLE, UI_USB };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -64,6 +64,7 @@ static const Control controls[] = {
     { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
       (const wchar_t *const[]){ L"Live video from the phone, in its own window" }, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
+    { TAB_SETTINGS, BUTTON, UI_USB, 340, 190, 500, 52, L"USB cable", cable_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
 };
 #define CONTROLS ((int)(sizeof controls / sizeof *controls))
@@ -263,7 +264,12 @@ static void arc(GpGraphics *g, GpBrush *brush, ARGB color, float width,
 static void row(GpGraphics *g, const Control *c) {
     fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 16);
     text(g, c->title, 13.5f, 1, C_TEXT, c->x + 16, c->y + 8, c->w - 90, 0);
-    text(g, c->labels[0], 11, 0, C_MUTED, c->x + 16, c->y + 28, c->w - 90, 0);
+    static const wchar_t *const usb_hints[] = {
+        L"Put adb.exe next to VoXCam.exe, or use USB tethering",
+        L"Plug in the phone and allow USB debugging",
+        L"Ready: switch the phone to USB" };
+    const wchar_t *hint = c->key == UI_USB ? usb_hints[usb_state] : c->labels[0];
+    text(g, hint, 11, 0, C_MUTED, c->x + 16, c->y + 28, c->w - 90, 0);
 }
 
 /* Buttons grow a little under the mouse and shrink while pressed. */
@@ -765,6 +771,9 @@ static void click(int id) {
         const Control *c = &controls[id / 32 - 1];
         if (c->kind == DEVICE) choose_output(c->key, rect_of(id));
         else if (c->key == UI_STARTUP) toggle_autostart();
+        else if (c->key == UI_USB)
+            ShellExecuteW(window, L"open", L"https://developer.android.com/tools/releases/platform-tools",
+                          NULL, NULL, SW_SHOWNORMAL);
         else if (c->key == UI_CABLE)
             ShellExecuteW(window, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
         else if (c->kind == SWITCH) change(c->key, !value_of(c->key));

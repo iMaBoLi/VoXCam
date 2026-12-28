@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="usb">USB cable</string>
+    <string name="usb_hint">Needs USB debugging and adb on the computer</string>
+    <string name="usb_off_first">Turn VoXCam off to change this</string>
     <string name="tab_camera">Camera</string>
     <string name="camera">Camera</string>
     <string name="camera_hint">Send live video to the computer</string>

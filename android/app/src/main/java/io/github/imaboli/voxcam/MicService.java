@@ -73,7 +73,8 @@ public class MicService extends Service {
         if (intent == null || thread != null) return START_NOT_STICKY;
         String wanted = intent.getStringExtra("computer");
         String address = intent.getStringExtra("address");
-        boolean fixed = intent.getBooleanExtra("fixed", false);
+        boolean usb = intent.getBooleanExtra("usb", false);
+        boolean fixed = usb || intent.getBooleanExtra("fixed", false);
         commands.clear();
         muted = false;
         since = 0;
@@ -95,7 +96,7 @@ public class MicService extends Service {
         wifiLock.acquire();
 
         running = true;
-        thread = new Thread(() -> stream(wanted, address, fixed));
+        thread = new Thread(() -> stream(wanted, usb ? "127.0.0.1" : address, fixed, usb));
         thread.start();
         return START_NOT_STICKY;
     }
@@ -183,7 +184,7 @@ public class MicService extends Service {
         }
     }
 
-    private void stream(String wanted, String address, boolean fixed) {
+    private void stream(String wanted, String address, boolean fixed, boolean usb) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
         Mic mic = null;
         CameraStreamer camera = new CameraStreamer(this);
@@ -193,7 +194,7 @@ public class MicService extends Service {
         } catch (Exception e) {
             if (fixed) failed = true;
         }
-        try (Link link = new Link(Build.MODEL, wanted, initial, fixed)) {
+        try (Link link = new Link(Build.MODEL, wanted, initial, fixed, usb)) {
             if (failed) throw new IllegalArgumentException("bad address");
             mic = new Mic(false);
 

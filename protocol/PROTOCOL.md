@@ -23,6 +23,11 @@ value. Camera keys: `7` camera (0/1), `8` lens (0 back, 1 front), `9` torch (0/1
 (1×/2×/4×), `11` resolution (480p/720p/1080p), `12` fps (15/30/60), `13` quality (low/medium/high),
 `14` microphone gain (50/100/150/200 %).
 
+## USB (TCP, port 50005)
+
+`adb reverse` forwards the phone's ports 50005 and 50006 to the PC. The same packets go over
+TCP, each after its length (uint16, little-endian). The PC accepts this only from itself.
+
 ## Video (TCP, port 50006)
 
 While the camera is on, the phone connects and sends frames: JPEG length (uint32, little-endian),

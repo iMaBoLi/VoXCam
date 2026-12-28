@@ -2,12 +2,15 @@ package io.github.imaboli.voxcam;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
+import java.net.Socket;
 import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -34,6 +37,13 @@ final class Link implements Closeable {
     private final byte[] hello;
     private final boolean fixed;
     private final byte[] in = new byte[512];
+    // the USB cable: TCP through adb, every packet after its length
+    private final boolean usb;
+    private Socket tcp;
+    private long lastDial;
+    private final byte[] frame = new byte[514];
+    private int have;
+    private InetAddress from;
     private String computer;
     private InetAddress target;
     private int flags, seq, loss;
@@ -49,6 +59,12 @@ final class Link implements Closeable {
      * @param fixed   the user typed the address: never switch to another one
      */
     Link(String phone, String wanted, InetAddress address, boolean fixed) throws SocketException {
+        this(phone, wanted, address, fixed, false);
+    }
+
+    /** @param usb talk over the cable: the address must be this phone itself */
+    Link(String phone, String wanted, InetAddress address, boolean fixed, boolean usb) throws SocketException {
+        this.usb = usb;
         byte[] name = phone.getBytes(Protocol.UTF8);
         hello = new byte[Protocol.HEADER + Math.min(name.length, 63)];
         Protocol.header(hello, Protocol.HELLO, 0);
@@ -78,18 +94,14 @@ final class Link implements Closeable {
             byte[] ask = discoverPacket();
             for (InetAddress a : broadcasts()) send(ask, a);
         }
+        if (usb) dial(now);
         for (int i = 0; i < 4; i++) {
-            DatagramPacket p = new DatagramPacket(in, in.length);
-            try {
-                socket.receive(p);
-            } catch (IOException e) {
-                return;
-            }
-            int n = p.getLength();
+            int n = receive();
+            if (n < 0) return;
             boolean status = Protocol.is(in, n, Protocol.STATUS);
             if (!(status || Protocol.is(in, n, Protocol.OFFER)) || n < Protocol.HEADER + Protocol.STATE) continue;
             String name = name(in, n);
-            if (status && p.getAddress().equals(target)) {
+            if (status && from.equals(target)) {
                 flags = in[Protocol.HEADER];
                 reported[Protocol.KEY_MUTE] = (flags & Protocol.MUTED) != 0 ? 1 : 0;
                 reported[Protocol.KEY_NOISE] = in[Protocol.HEADER + 1];
@@ -107,7 +119,7 @@ final class Link implements Closeable {
                 computer = name;
                 lastStatus = now;
             } else if (!status && !fixed && lost && (computer == null || computer.equals(name))) {
-                target = p.getAddress();
+                target = from;
                 lastHello = 0;
             }
         }
@@ -172,15 +184,89 @@ final class Link implements Closeable {
             Protocol.header(bye, Protocol.BYE, 0);
             send(bye, target);
         }
+        hangUp();
         socket.close();
     }
 
     private void send(byte[] data, InetAddress to) {
         try {
-            socket.send(new DatagramPacket(data, data.length, to, Protocol.PORT));
+            if (!usb) {
+                socket.send(new DatagramPacket(data, data.length, to, Protocol.PORT));
+            } else if (tcp != null) {
+                byte[] out = new byte[data.length + 2];
+                out[0] = (byte) data.length;
+                out[1] = (byte) (data.length >> 8);
+                System.arraycopy(data, 0, out, 2, data.length);
+                tcp.getOutputStream().write(out);
+            }
         } catch (IOException ignored) {
             // network briefly unavailable, or an interface that can't broadcast
+            if (usb) hangUp();
         }
+    }
+
+    private void dial(long now) {
+        if (tcp != null && lastStatus != 0 && now - lastStatus > 3000 && now - lastDial > 3000) hangUp();
+        if (tcp != null || now - lastDial < 300) return;
+        lastDial = now;
+        Socket s = new Socket();
+        try {
+            s.setTcpNoDelay(true);
+            s.connect(new InetSocketAddress(target, Protocol.PORT), 200);
+            tcp = s;
+            lastHello = 0;
+        } catch (IOException e) {
+            try {
+                s.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    private void hangUp() {
+        try {
+            if (tcp != null) tcp.close();
+        } catch (IOException ignored) {
+        }
+        tcp = null;
+        have = 0;
+    }
+
+    /** The next packet, in `in` and `from`, without waiting long; -1 if there is none. */
+    private int receive() {
+        try {
+            if (!usb) {
+                DatagramPacket p = new DatagramPacket(in, in.length);
+                socket.receive(p);
+                from = p.getAddress();
+                return p.getLength();
+            }
+            if (tcp == null) return -1;
+            InputStream stream = tcp.getInputStream();
+            while (stream.available() > 0) {
+                int need = have < 2 ? 2 : 2 + (frame[0] & 255 | (frame[1] & 255) << 8);
+                if (need > frame.length) {
+                    hangUp();
+                    return -1;
+                }
+                int n = stream.read(frame, have, need - have);
+                if (n < 0) {
+                    hangUp();
+                    return -1;
+                }
+                have += n;
+                if (have >= 2 && have == 2 + (frame[0] & 255 | (frame[1] & 255) << 8)) {
+                    int length = have - 2;
+                    System.arraycopy(frame, 2, in, 0, length);
+                    have = 0;
+                    from = target;
+                    return length;
+                }
+            }
+        } catch (IOException e) {
+            if (usb) hangUp();
+        }
+        return -1;
     }
 
     /**
