@@ -18,7 +18,7 @@
 static ARGB C_BG, C_CARD, C_TRACK, C_OFF, C_TEXT, C_MUTED, C_ACCENT, C_ACCENT2;
 static int light, accent;
 /* see-through white on the dark theme, black on the light one */
-#define INK(a) ((ARGB)(a) << 24 | (light ? 0u : INK(0x00)u))
+#define INK(a) ((ARGB)(a) << 24 | (light ? 0u : 0x00FFFFFFu))
 
 static void palette(void) {
     static const ARGB accents[5][2] = {
@@ -216,7 +216,7 @@ static int value_of(int key) {
 
 static ARGB alpha(ARGB color, float a) {
     a = a < 0 ? 0 : a > 1 ? 1 : a;
-    return (color & INK(0x00)) | (ARGB)((color >> 24) * a) << 24;
+    return (color & 0x00FFFFFF) | (ARGB)((color >> 24) * a) << 24;
 }
 
 static ARGB mix(ARGB a, ARGB b, float t) {
@@ -467,7 +467,7 @@ static void paint(GpGraphics *g) {
     text(g, APP_VERSION, 10.5f, 0, C_MUTED, 67, 37, 120, 0);
     const wchar_t *chip = !on ? L"OFF" : !connected ? L"WAITING" : muted ? L"MUTED" : L"CONNECTED";
     ARGB tone = !on ? C_MUTED : !connected ? C_BLUE : muted ? C_RED : C_GREEN;
-    fill_round(g, (tone & INK(0x00)) | 0x22000000, 210, 22, 110, 26, 13);
+    fill_round(g, (tone & 0x00FFFFFF) | 0x22000000, 210, 22, 110, 26, 13);
     fill_circle(g, tone, 225, 35, 4);
     text(g, chip, 10.5f, 1, tone, 232, 27, 84, 1);
 

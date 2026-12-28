@@ -24,7 +24,7 @@ final class Backdrop extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-        int accent = Theme.color(getContext(), R.color.accent) & Theme.ink(getContext(), 0x00);
+        int accent = Theme.color(getContext(), R.color.accent) & 0x00FFFFFF;
         light.setShader(new RadialGradient(w / 2f, h * 0.22f, w * 0.85f,
                 accent | 0x30000000, accent, Shader.TileMode.CLAMP));
     }

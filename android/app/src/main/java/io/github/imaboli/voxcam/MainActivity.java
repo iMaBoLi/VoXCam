@@ -367,7 +367,7 @@ public class MainActivity extends Activity {
                     : muted ? R.color.red : R.color.green);
             chip.setText(getString(badge));
             chip.setTextColor(tone);
-            chip.setBackground(Fx.pill(this, tone & Theme.ink(this, 0x00) | 0x22000000, 20));
+            chip.setBackground(Fx.pill(this, tone & 0x00FFFFFF | 0x22000000, 20));
             chip.setScaleX(1.25f);
             chip.setScaleY(1.25f);
             chip.animate().scaleX(1).scaleY(1).setDuration(350).start();
