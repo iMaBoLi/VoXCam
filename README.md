@@ -21,6 +21,7 @@
 
 ### 📷 Video
 - A real virtual camera named **VoXCam** on the PC: no OBS and no extra window
+- On Windows 11 it also appears in the Windows **Camera** app (Media Foundation camera)
 - Resolutions: 360p, 480p, 720p, 1080p, 1440p, 4K
 - Frame rates: 15, 24, 30, 60, 90, 120 fps, three quality levels
 - Front or back camera, torch, 1× / 2× / 4× zoom

@@ -626,7 +626,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     mirror = load_dword(L"Mirror", 0) != 0;
     turns = load_dword(L"Turns", 0) & 3;
     usb_mode = load_dword(L"Cable", 0) != 0;
-    vcam_installed = load_dword(L"VirtualCamera", 0) != 0;
+    vcam_installed = load_dword(L"VirtualCamera", 0) == VCAM_VERSION;
+    if (vcam_installed) vcam_mf_start();
     color = load_dword(L"Color", 0) & 7;
     SOCKET video = listen_tcp(VM_VIDEO_PORT);
     if (video != INVALID_SOCKET)

@@ -816,7 +816,8 @@ static unsigned __stdcall vcam_setup(void *owner) {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     if (vcam_install(owner)) {
         vcam_installed = 1;
-        save_dword(L"VirtualCamera", 1);
+        save_dword(L"VirtualCamera", VCAM_VERSION);
+        vcam_mf_start();
     }
     CoUninitialize();
     vcam_busy = 0;

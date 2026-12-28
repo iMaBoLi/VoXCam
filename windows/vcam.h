@@ -1,7 +1,11 @@
-/* The virtual camera that Telegram, Zoom, browsers, ... see as "VoXCam": the
-   DirectShow filter of UnityCapture (vcam/, MIT licence), carried inside the exe,
-   installed once as administrator and fed through shared memory.
+/* The virtual cameras named "VoXCam", carried inside the exe, installed once as
+   administrator and fed through shared memory:
+   - the DirectShow filter of UnityCapture (vcam/, MIT licence): Telegram, Zoom, ...
+   - on Windows 11 also a Media Foundation camera (mfcam/), which the Windows
+     Camera app needs.
    Included once by video.h. */
+#include "mfcam/shared.h"
+#define VCAM_VERSION 2          /* raise to make the app install again */
 typedef struct {
     DWORD max_size;
     int width, height, stride, format, resize, mirror, timeout;
@@ -25,7 +29,7 @@ static int vcam_open(void) {
 
 /* pixels: top-down BGRX. The filter wants bottom-up RGBA. A portrait picture is
    put between black bars, so that it is not stretched. */
-static void vcam_send(const uint32_t *pixels, int w, int h) {
+static void vcam_send_dshow(const uint32_t *pixels, int w, int h) {
     if (!vcam_open()) return;
     int cw = w, ch = h, pw = w, ph = h;
     if (h > w) {
@@ -60,6 +64,59 @@ static void vcam_send(const uint32_t *pixels, int w, int h) {
     SetEvent(vcam_sent);
 }
 
+static HANDLE mf_mapping;
+static VcamFrame *mf_frame;
+
+/* The memory exists while an app uses the Media Foundation camera. */
+static void vcam_send_mf(const uint32_t *pixels, int w, int h) {
+    if (!mf_frame) {
+        if (!mf_mapping) mf_mapping = OpenFileMappingW(FILE_MAP_WRITE, FALSE, VCAM_MEMORY);
+        if (mf_mapping) mf_frame = MapViewOfFile(mf_mapping, FILE_MAP_WRITE, 0, 0, 0);
+        if (!mf_frame) return;
+    }
+    if (w > VCAM_MAX_W || h > VCAM_MAX_H) return;    /* a portrait 4K picture */
+    memcpy(mf_frame->pixels, pixels, (size_t)w * h * 4);
+    mf_frame->width = w;
+    mf_frame->height = h;
+    mf_frame->tick = GetTickCount();
+}
+
+/* pixels: top-down BGRX. */
+static void vcam_send(const uint32_t *pixels, int w, int h) {
+    vcam_send_dshow(pixels, w, h);
+    vcam_send_mf(pixels, w, h);
+}
+
+/* Asks Windows 11 to show the camera while this program runs; does nothing on
+   Windows 10, where the function does not exist. */
+static unsigned __stdcall vcam_mf_thread(void *arg) {
+    typedef HRESULT (WINAPI *Startup)(ULONG, DWORD);
+    typedef HRESULT (WINAPI *Create)(int, int, int, LPCWSTR, LPCWSTR, const GUID *, ULONG, void **);
+    HMODULE platform = LoadLibraryW(L"mfplat.dll"), sensors = LoadLibraryW(L"mfsensorgroup.dll");
+    Startup startup = platform ? (Startup)(void *)GetProcAddress(platform, "MFStartup") : NULL;
+    Create create = sensors ? (Create)(void *)GetProcAddress(sensors, "MFCreateVirtualCamera") : NULL;
+    void **camera = NULL;
+    (void)arg;
+    if (!startup || !create) return 0;
+    CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    /* software camera, for this session and this user */
+    if (FAILED(startup(0x00020070, 0)) ||
+        FAILED(create(0, 0, 0, L"VoXCam", VCAM_CLSID_TEXT, NULL, 0, (void **)&camera)) || !camera)
+        return 0;
+    /* IMFVirtualCamera::Start is entry 36: IUnknown, IMFAttributes, three methods */
+    typedef HRESULT (STDMETHODCALLTYPE *Start)(void *, void *);
+    if (SUCCEEDED(((Start)(*(void ***)camera)[36])(camera, NULL)))
+        Sleep(INFINITE);        /* the camera goes away with the program */
+    return 0;
+}
+
+static void vcam_mf_start(void) {
+    static HANDLE thread;
+    if (thread && WaitForSingleObject(thread, 0) == WAIT_TIMEOUT) return;
+    if (thread) CloseHandle(thread);
+    thread = (HANDLE)_beginthreadex(NULL, 0, vcam_mf_thread, NULL, 0, NULL);
+}
+
 /* Writes a DLL carried in the exe to a file. */
 static int vcam_extract(int id, const wchar_t *path) {
     HRSRC found = FindResourceW(NULL, MAKEINTRESOURCEW(id), RT_RCDATA);
@@ -76,21 +133,25 @@ static int vcam_extract(int id, const wchar_t *path) {
    once. Returns 1 on success. */
 static int vcam_install(HWND owner) {
     wchar_t temp[MAX_PATH], files[MAX_PATH], system[MAX_PATH], cmd[MAX_PATH + 16];
-    wchar_t path[2][MAX_PATH + 32], arguments[16 * MAX_PATH];
+    wchar_t path[3][MAX_PATH + 32], arguments[16 * MAX_PATH];
     if (!GetTempPathW(MAX_PATH, temp) || !GetSystemDirectoryW(system, MAX_PATH) ||
         SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, files))
         return 0;
-    for (int i = 0; i < 2; i++) {
-        swprintf(path[i], MAX_PATH + 32, L"%lsUnityCaptureFilter%d.dll", temp, i ? 64 : 32);
+    static const wchar_t *const names[] = {
+        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF.dll" };
+    for (int i = 0; i < 3; i++) {
+        swprintf(path[i], MAX_PATH + 32, L"%ls%ls", temp, names[i]);
         if (!vcam_extract(101 + i, path[i])) return 0;
     }
     swprintf(cmd, MAX_PATH + 16, L"%ls\\cmd.exe", system);
     swprintf(arguments, 16 * MAX_PATH,
              L"/s /c \"(if not exist \"%ls\\VoXCam\" mkdir \"%ls\\VoXCam\")"
              L" & copy /y \"%ls\" \"%ls\\VoXCam\\\" & copy /y \"%ls\" \"%ls\\VoXCam\\\""
+             L" & copy /y \"%ls\" \"%ls\\VoXCam\\\""
              L" & regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter32.dll\" \"/i:UnityCaptureName=VoXCam\""
-             L" && regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter64.dll\" \"/i:UnityCaptureName=VoXCam\"\"",
-             files, files, path[0], files, path[1], files, files, files);
+             L" && regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter64.dll\" \"/i:UnityCaptureName=VoXCam\""
+             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF.dll\"\"",
+             files, files, path[0], files, path[1], files, path[2], files, files, files, files);
     SHELLEXECUTEINFOW run = { .cbSize = sizeof run, .fMask = SEE_MASK_NOCLOSEPROCESS, .hwnd = owner,
                               .lpVerb = L"runas", .lpFile = cmd, .lpParameters = arguments,
                               .nShow = SW_HIDE };

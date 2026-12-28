@@ -2,6 +2,9 @@
 # Cross-compiles with MinGW-w64 (also works from an MSYS2 shell on Windows).
 set -e
 cd "$(dirname "$0")"
+# the Windows 11 camera, carried inside the exe
+x86_64-w64-mingw32-gcc -Os -s -static -shared -Wall mfcam/mfcam.c mfcam/mfcam.def \
+  -o mfcam/VoXCamMF.dll -lmfplat -lmfuuid -lole32 -luuid -ladvapi32
 x86_64-w64-mingw32-windres resource.rc resource.o
 # -w: rnnoise/ is third-party code, its warnings are not ours to fix
 for f in rnnoise/*.c; do
