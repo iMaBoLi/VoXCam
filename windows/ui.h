@@ -34,8 +34,7 @@ static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Image", L
 /* ---- the controls ------------------------------------------------------- */
 
 enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
-enum { UI_STARTUP = 100, UI_CABLE, UI_USB, UI_MIRROR, UI_TOPMOST, UI_ROTATE, UI_SNAPSHOT,
-       UI_FULLSCREEN, UI_COLOR, UI_RECORD };          /* settings of this window only */
+enum { UI_STARTUP = 100, UI_CABLE, UI_USB, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -64,7 +63,7 @@ static const wchar_t *const record_hint[] = { L"Video only, saved as AVI in Pict
 static const wchar_t *const off_on[] = { L"Off", L"On" };
 static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
 static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
-static const wchar_t *const fullscreen_hint[] = { L"Or double-click the video" };
+static const wchar_t *const vcam_hint[] = { L"Click once to install (asks for administrator)" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
@@ -79,7 +78,7 @@ static const Control controls[] = {
     { TAB_AUDIO, SEG, VM_KEY_GAIN, 340, 346, 500, 64, L"MICROPHONE VOLUME", gain_names, 4 },
     { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 136, L"VOICE FILTER", filter_names, FX_COUNT },
     { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
-      (const wchar_t *const[]){ L"Live video from the phone, in its own window" }, 1 },
+      (const wchar_t *const[]){ L"Send video to the “VoXCam” camera" }, 1 },
     { TAB_CAMERA, SEG, VM_KEY_FACING, 340, 130, 246, 64, L"LENS", facing_names, 2 },
     { TAB_CAMERA, SEG, VM_KEY_ZOOM, 594, 130, 246, 64, L"ZOOM", zoom_names, 3 },
     { TAB_CAMERA, SEG, VM_KEY_TORCH, 340, 202, 246, 64, L"TORCH", off_on, 2 },
@@ -89,9 +88,7 @@ static const Control controls[] = {
     { TAB_CAMERA, SEG, VM_KEY_QUALITY, 594, 346, 246, 64, L"QUALITY", quality_names, 3 },
     { TAB_CAMERA, BUTTON, UI_ROTATE, 340, 418, 246, 52, L"Rotate", rotate_hint, 1 },
     { TAB_CAMERA, BUTTON, UI_SNAPSHOT, 594, 418, 246, 52, L"Snapshot", snapshot_hint, 1 },
-    { TAB_CAMERA, BUTTON, UI_FULLSCREEN, 340, 478, 246, 52, L"Fullscreen", fullscreen_hint, 1 },
-    { TAB_CAMERA, SWITCH, UI_TOPMOST, 594, 478, 246, 52, L"Always on top",
-      (const wchar_t *const[]){ L"Video window" }, 1 },
+    { TAB_CAMERA, BUTTON, UI_VCAM, 340, 478, 500, 52, L"Virtual camera", vcam_hint, 1 },
     { TAB_IMAGE, SEG, VM_KEY_EXPOSURE, 340, 70, 500, 64, L"BRIGHTNESS", exposure_names, 5 },
     { TAB_IMAGE, SEG, VM_KEY_WB, 340, 142, 500, 64, L"WHITE BALANCE", wb_names, 5 },
     { TAB_IMAGE, SEG, UI_COLOR, 340, 214, 500, 64, L"COLOR FILTER", color_names, 4 },
@@ -179,7 +176,6 @@ static int value_of(int key) {
     case VM_KEY_FILTER: return voice_filter;
     case UI_STARTUP: return starts_with_windows;
     case UI_MIRROR: return mirror;
-    case UI_TOPMOST: return on_top;
     case UI_COLOR: return color;
     case UI_RECORD: return recording;
     }
@@ -308,6 +304,14 @@ static void row(GpGraphics *g, const Control *c) {
         L"Ready: switch the phone to USB",
         L"Downloading adb…" };
     const wchar_t *hint = c->key == UI_USB ? usb_hints[usb_state] : c->labels[0];
+    wchar_t live[64];
+    if (c->key == UI_VCAM && vcam_installed)
+        hint = L"Installed: choose “VoXCam” as the camera in Telegram, Zoom, …";
+    if (c->key == VM_KEY_CAMERA && frame) {
+        swprintf(live, 64, L"%d×%d · %ld fps%ls", frame_w, frame_h, video_fps,
+                 recording ? L" · REC" : L"");
+        hint = live;
+    }
     text(g, hint, 11, 0, C_MUTED, c->x + 16, c->y + 28, c->w - 90, 0);
 }
 
@@ -813,15 +817,11 @@ static void click(int id) {
         else if (c->key == UI_MIRROR) save_dword(L"Mirror", mirror = id % 32);
         else if (c->key == UI_ROTATE) save_dword(L"Turns", turns = (turns + 1) & 3);
         else if (c->key == UI_SNAPSHOT) video_snapshot();
-        else if (c->key == UI_FULLSCREEN) {
-            if (frame) {
-                ShowWindow(video_window, SW_SHOW);
-                SetForegroundWindow(video_window);
-                video_fullscreen(video_window);
+        else if (c->key == UI_VCAM) {
+            if (vcam_install(window)) {
+                vcam_installed = 1;
+                save_dword(L"VirtualCamera", 1);
             }
-        } else if (c->key == UI_TOPMOST) {
-            save_dword(L"OnTop", on_top = !on_top);
-            video_topmost();
         }
         else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
         else if (c->key == UI_RECORD) {

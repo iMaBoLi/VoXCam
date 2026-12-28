@@ -1,24 +1,21 @@
-/* The camera: JPEG frames arrive over TCP and are shown in their own window.
+/* The camera: JPEG frames arrive over TCP and go to the virtual camera.
    A frame is: length of the JPEG (uint32, little-endian), rotation in quarter
    turns clockwise (1 byte), the JPEG. Included once by main.c. */
-#define VIDEO_CLASS  L"VoXCamVideo"
-#define WM_APP_FRAME (WM_APP + 3)
 #define VIDEO_MAX    (8 * 1024 * 1024)
-
-static void change(int key, int value);        /* ui.h */
 
 static CRITICAL_SECTION video_lock;     /* guards frame, frame_w, frame_h */
 static uint32_t *frame;
 static int frame_w, frame_h;
-static HWND video_window;
-static volatile LONG frame_posted;
-static volatile LONG mirror, turns, on_top, color;   /* chosen on the PC */
+static volatile LONG mirror, turns, color;     /* chosen on the PC */
+static volatile LONG video_fps;
+static volatile LONG vcam_installed;
 static volatile LONG frames_shown;      /* for the frame rate in the title */
 
 static const GUID jpeg_encoder =
     { 0x557cf401, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
 
 #include "record.h"
+#include "vcam.h"
 
 /* Black and white, sepia or negative. */
 static void video_color(uint32_t *p, size_t n, int kind) {
@@ -87,14 +84,13 @@ static void video_decode(const uint8_t *jpeg, int size, int rotation) {
                 /* the phone's own JPEG will do when nothing was changed */
                 record_frame(out, ow, oh, q || flip || kind ? NULL : jpeg, size);
                 InterlockedIncrement(&frames_shown);
+                vcam_send(out, ow, oh);
                 EnterCriticalSection(&video_lock);
                 free(frame);
                 frame = out;
                 frame_w = ow;
                 frame_h = oh;
                 LeaveCriticalSection(&video_lock);
-                if (!InterlockedExchange(&frame_posted, 1))
-                    PostMessageW(video_window, WM_APP_FRAME, 0, 0);
             }
         }
         GdipDisposeImage((GpImage *)bitmap);
@@ -152,95 +148,6 @@ static unsigned __stdcall video_thread(void *arg) {
     return 0;
 }
 
-static void video_paint(HWND w) {
-    PAINTSTRUCT ps;
-    RECT r;
-    HDC dc = BeginPaint(w, &ps);
-    GetClientRect(w, &r);
-    HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
-    EnterCriticalSection(&video_lock);
-    if (frame) {
-        float k = (float)r.right / frame_w, ky = (float)r.bottom / frame_h;
-        if (ky < k) k = ky;
-        int dw = (int)(frame_w * k), dh = (int)(frame_h * k);
-        int x = (r.right - dw) / 2, y = (r.bottom - dh) / 2;
-        BITMAPINFO info = { .bmiHeader = { sizeof(BITMAPINFOHEADER), frame_w, -frame_h, 1, 32, BI_RGB } };
-        SetStretchBltMode(dc, COLORONCOLOR);  /* HALFTONE is too slow for live video */
-        StretchDIBits(dc, x, y, dw, dh, 0, 0, frame_w, frame_h, frame, &info, DIB_RGB_COLORS, SRCCOPY);
-        ExcludeClipRect(dc, x, y, x + dw, y + dh);
-    }
-    LeaveCriticalSection(&video_lock);
-    FillRect(dc, &r, black);
-    EndPaint(w, &ps);
-}
-
-static void video_fullscreen(HWND w) {
-    static WINDOWPLACEMENT before = { .length = sizeof before };
-    LONG style = GetWindowLongW(w, GWL_STYLE);
-    if (style & WS_OVERLAPPEDWINDOW) {
-        MONITORINFO mi = { .cbSize = sizeof mi };
-        GetWindowPlacement(w, &before);
-        GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi);
-        SetWindowLongW(w, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
-        SetWindowPos(w, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
-                     mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
-                     SWP_FRAMECHANGED);
-    } else {
-        SetWindowLongW(w, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
-        SetWindowPlacement(w, &before);
-        SetWindowPos(w, on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-                     SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
-    }
-}
-
-static LRESULT CALLBACK video_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
-    switch (msg) {
-    case WM_APP_FRAME:
-        InterlockedExchange(&frame_posted, 0);
-        InvalidateRect(w, NULL, FALSE);
-        UpdateWindow(w);                 /* show it now, not when the queue is empty */
-        return 0;
-    case WM_PAINT:
-        video_paint(w);
-        return 0;
-    case WM_ERASEBKGND:
-        return 1;
-    case WM_SIZE:
-        InvalidateRect(w, NULL, FALSE);
-        return 0;
-    case WM_LBUTTONDBLCLK:
-        video_fullscreen(w);
-        return 0;
-    case WM_KEYDOWN:
-        if (wp == VK_F11 || (wp == VK_ESCAPE && !(GetWindowLongW(w, GWL_STYLE) & WS_OVERLAPPEDWINDOW)))
-            video_fullscreen(w);
-        return 0;
-    case WM_CLOSE:                       /* closing the window turns the camera off */
-        change(VM_KEY_CAMERA, 0);
-        ShowWindow(w, SW_HIDE);
-        return 0;
-    }
-    return DefWindowProcW(w, msg, wp, lp);
-}
-
-static void video_init(HINSTANCE inst) {
-    WNDCLASSW wc = { 0 };
-    wc.style = CS_DBLCLKS;
-    wc.lpfnWndProc = video_proc;
-    wc.hInstance = inst;
-    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
-    wc.lpszClassName = VIDEO_CLASS;
-    RegisterClassW(&wc);
-    video_window = CreateWindowW(VIDEO_CLASS, L"VoXCam Camera", WS_OVERLAPPEDWINDOW,
-                                 CW_USEDEFAULT, CW_USEDEFAULT, 960, 580, NULL, NULL, inst, NULL);
-}
-
-static void video_topmost(void) {
-    SetWindowPos(video_window, on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-}
-
 /* The current picture as a JPEG in Pictures\VoXCam. */
 static void video_snapshot(void) {
     wchar_t path[MAX_PATH + 64];
@@ -255,28 +162,17 @@ static void video_snapshot(void) {
     LeaveCriticalSection(&video_lock);
 }
 
-/* Size, frame rate and recording state, once a second. */
-static void video_title(void) {
+/* Called regularly by the UI: counts the frame rate and drops an old picture. */
+static void video_sync(void) {
     static DWORD last;
     DWORD now = GetTickCount(), passed = now - last;
-    wchar_t title[128];
-    if (passed < 1000 || !IsWindowVisible(video_window)) return;
-    last = now;
-    int fps = (int)(InterlockedExchange(&frames_shown, 0) * 1000 / passed);
-    swprintf(title, 128, L"VoXCam Camera — %d×%d · %d fps%ls", frame_w, frame_h, fps,
-             recording ? L" · REC" : L"");
-    SetWindowTextW(video_window, title);
-}
-
-/* Called regularly by the UI: shows the window while there is a picture. */
-static void video_sync(void) {
-    int want = enabled && extra[VM_KEY_CAMERA] && phone_connected();
-    if (want && frame && !IsWindowVisible(video_window)) ShowWindow(video_window, SW_SHOWNOACTIVATE);
-    if (!want && (frame || IsWindowVisible(video_window))) {
-        ShowWindow(video_window, SW_HIDE);
-        video_clear();
-        record_stop();
-        recording = 0;
+    if (passed >= 1000) {
+        video_fps = (LONG)(InterlockedExchange(&frames_shown, 0) * 1000 / passed);
+        last = now;
     }
-    video_title();
+    if (!(enabled && extra[VM_KEY_CAMERA] && phone_connected()) && (frame || recording)) {
+        video_clear();
+        recording = 0;
+        record_stop();
+    }
 }

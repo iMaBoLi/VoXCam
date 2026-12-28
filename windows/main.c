@@ -625,10 +625,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
         _beginthreadex(NULL, 0, audio_thread, (void *)(INT_PTR)i, 0, NULL);
     mirror = load_dword(L"Mirror", 0) != 0;
     turns = load_dword(L"Turns", 0) & 3;
-    on_top = load_dword(L"OnTop", 0) != 0;
+    vcam_installed = load_dword(L"VirtualCamera", 0) != 0;
     color = load_dword(L"Color", 0) & 3;
-    video_init(inst);
-    video_topmost();
     SOCKET video = listen_tcp(VM_VIDEO_PORT);
     if (video != INVALID_SOCKET)
         _beginthreadex(NULL, 0, video_thread, (void *)(UINT_PTR)video, 0, NULL);

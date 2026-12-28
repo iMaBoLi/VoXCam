@@ -1,6 +1,8 @@
 #include <windows.h>
 1 ICON "voxcam.ico"
 1 RT_MANIFEST "app.manifest"
+101 RCDATA "vcam/UnityCaptureFilter32.dll"
+102 RCDATA "vcam/UnityCaptureFilter64.dll"
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION 1,0,1,0
 PRODUCTVERSION 1,0,1,0
