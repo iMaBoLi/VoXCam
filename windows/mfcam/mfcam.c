@@ -197,6 +197,7 @@ static HRESULT make_sample(Camera *c, IUnknown *token, IMFSample **out) {
         IMFSample_SetSampleTime(sample, MFGetSystemTime());
         IMFSample_SetSampleDuration(sample, 10000000 / c->fps);
         if (token) IMFSample_SetUnknown(sample, &MFSampleExtension_Token, token);
+        else IMFSample_DeleteItem(sample, &MFSampleExtension_Token);   /* a reused sample */
         *out = sample;
     } else if (sample) {
         IMFSample_Release(sample);
