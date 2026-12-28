@@ -12,7 +12,29 @@ static uint32_t *frame;
 static int frame_w, frame_h;
 static HWND video_window;
 static volatile LONG frame_posted;
-static volatile LONG mirror, turns, on_top;     /* chosen on the PC */
+static volatile LONG mirror, turns, on_top, color;   /* chosen on the PC */
+static volatile LONG frames_shown;      /* for the frame rate in the title */
+
+static const GUID jpeg_encoder =
+    { 0x557cf401, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
+
+#include "record.h"
+
+/* Black and white, sepia or negative. */
+static void video_color(uint32_t *p, size_t n, int kind) {
+    for (size_t i = 0; kind && i < n; i++) {
+        uint32_t c = p[i];
+        if (kind == 3) { p[i] = ~c; continue; }
+        int grey = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8;
+        int r = grey, g = grey, b = grey;
+        if (kind == 2) {
+            r = grey + 40 > 255 ? 255 : grey + 40;
+            g = grey + 15 > 255 ? 255 : grey + 15;
+            b = grey < 20 ? 0 : grey - 20;
+        }
+        p[i] = (uint32_t)(r << 16 | g << 8 | b);
+    }
+}
 
 static void video_clear(void) {
     EnterCriticalSection(&video_lock);
@@ -55,6 +77,11 @@ static void video_decode(const uint8_t *jpeg, int size, int rotation) {
             }
             GdipBitmapUnlockBits(bitmap, &data);
             if (out) {
+                int kind = color;
+                video_color(out, (size_t)ow * oh, kind);
+                /* the phone's own JPEG will do when nothing was changed */
+                record_frame(out, ow, oh, q || flip || kind ? NULL : jpeg, size);
+                InterlockedIncrement(&frames_shown);
                 EnterCriticalSection(&video_lock);
                 free(frame);
                 frame = out;
@@ -207,17 +234,9 @@ static void video_topmost(void) {
 
 /* The current picture as a JPEG in Pictures\VoXCam. */
 static void video_snapshot(void) {
-    static const GUID jpeg_encoder =
-        { 0x557cf401, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
-    wchar_t folder[MAX_PATH], path[MAX_PATH + 64];
-    SYSTEMTIME t;
+    wchar_t path[MAX_PATH + 64];
     GpBitmap *bitmap = NULL;
-    if (SHGetFolderPathW(NULL, CSIDL_MYPICTURES, NULL, 0, folder)) return;
-    wcsncat(folder, L"\\VoXCam", MAX_PATH - wcslen(folder) - 1);
-    CreateDirectoryW(folder, NULL);
-    GetLocalTime(&t);
-    swprintf(path, MAX_PATH + 64, L"%ls\\VoXCam-%04d%02d%02d-%02d%02d%02d-%03d.jpg", folder, t.wYear,
-             t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    if (!media_path(path, L"jpg")) return;
     EnterCriticalSection(&video_lock);
     if (frame && !GdipCreateBitmapFromScan0(frame_w, frame_h, frame_w * 4, PixelFormat32bppRGB,
                                             (BYTE *)frame, &bitmap)) {
@@ -227,6 +246,19 @@ static void video_snapshot(void) {
     LeaveCriticalSection(&video_lock);
 }
 
+/* Size, frame rate and recording state, once a second. */
+static void video_title(void) {
+    static DWORD last;
+    DWORD now = GetTickCount(), passed = now - last;
+    wchar_t title[128];
+    if (passed < 1000 || !IsWindowVisible(video_window)) return;
+    last = now;
+    int fps = (int)(InterlockedExchange(&frames_shown, 0) * 1000 / passed);
+    swprintf(title, 128, L"VoXCam Camera — %d×%d · %d fps%ls", frame_w, frame_h, fps,
+             recording ? L" · REC" : L"");
+    SetWindowTextW(video_window, title);
+}
+
 /* Called regularly by the UI: shows the window while there is a picture. */
 static void video_sync(void) {
     int want = enabled && extra[VM_KEY_CAMERA] && phone_connected();
@@ -234,5 +266,8 @@ static void video_sync(void) {
     if (!want && (frame || IsWindowVisible(video_window))) {
         ShowWindow(video_window, SW_HIDE);
         video_clear();
+        record_stop();
+        recording = 0;
     }
+    video_title();
 }

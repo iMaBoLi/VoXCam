@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Range;
+import android.util.Rational;
 import android.util.Size;
 import android.view.OrientationEventListener;
 
@@ -41,6 +42,10 @@ final class CameraStreamer {
     private static final int[] HEIGHTS = {480, 720, 1080};
     private static final int[] RATES = {15, 30, 60};
     private static final int[] QUALITY = {45, 70, 88};
+
+    private static final int[] BALANCE = {CaptureRequest.CONTROL_AWB_MODE_AUTO,
+            CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT,
+            CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT};
 
     private final Context context;
     private final OrientationEventListener orientation;
@@ -75,7 +80,10 @@ final class CameraStreamer {
                 stream = new Stream(computer, settings.clone());
             }
         }
-        if (stream != null) stream.adjust(settings[Protocol.KEY_TORCH], settings[Protocol.KEY_ZOOM]);
+        if (stream != null) {
+            stream.adjust(settings[Protocol.KEY_TORCH], settings[Protocol.KEY_ZOOM],
+                    settings[Protocol.KEY_EXPOSURE], settings[Protocol.KEY_WB]);
+        }
     }
 
     void close() {
@@ -105,12 +113,14 @@ final class CameraStreamer {
         private CameraCharacteristics info;
         private ImageReader reader;
         private long nextFrame;
-        private int torch, zoom;
+        private int torch, zoom, exposure, balance;
 
         Stream(InetAddress computer, int[] settings) {
             this.settings = settings;
             torch = settings[Protocol.KEY_TORCH];
             zoom = settings[Protocol.KEY_ZOOM];
+            exposure = settings[Protocol.KEY_EXPOSURE];
+            balance = settings[Protocol.KEY_WB];
             thread.start();
             handler = new Handler(thread.getLooper());
             sender = new Thread(() -> send(computer));
@@ -224,17 +234,32 @@ final class CameraStreamer {
                 int w = (int) (full.width() / times), h = (int) (full.height() / times);
                 int x = (full.width() - w) / 2, y = (full.height() - h) / 2;
                 request.set(CaptureRequest.SCALER_CROP_REGION, new Rect(x, y, x + w, y + h));
+                // brightness: -2..+2 stops, within what this camera can do
+                Range<Integer> limits = info.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+                Rational unit = info.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+                if (limits != null && unit != null && unit.floatValue() > 0) {
+                    request.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,
+                            limits.clamp(Math.round((exposure - 2) / unit.floatValue())));
+                }
+                int mode = BALANCE[balance];
+                int[] modes = info.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES);
+                for (int each : modes) {
+                    if (each == mode) request.set(CaptureRequest.CONTROL_AWB_MODE, mode);
+                }
                 session.setRepeatingRequest(request.build(), null, handler);
             } catch (CameraAccessException | RuntimeException e) {
                 failed = true;
             }
         }
 
-        void adjust(int newTorch, int newZoom) {
+        void adjust(int newTorch, int newZoom, int newExposure, int newBalance) {
             handler.post(() -> {
-                if (newTorch == torch && newZoom == zoom) return;
+                if (newTorch == torch && newZoom == zoom && newExposure == exposure
+                        && newBalance == balance) return;
                 torch = newTorch;
                 zoom = newZoom;
+                exposure = newExposure;
+                balance = newBalance;
                 repeat();
             });
         }

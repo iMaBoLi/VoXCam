@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="brightness">BRIGHTNESS</string>
+    <string name="balance">WHITE BALANCE</string>
+    <string name="auto">Auto</string>
+    <string name="warm">Warm</string>
+    <string name="neon">Neon</string>
+    <string name="sun">Sun</string>
+    <string name="cloudy">Cloudy</string>
     <string name="resolution">RESOLUTION</string>
     <string name="fps">FRAME RATE</string>
     <string name="quality">QUALITY</string>

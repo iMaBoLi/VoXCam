@@ -28,14 +28,14 @@
 #define C_AMBER  0xFFFFC857
 #define C_RED    0xFFFF5A5F
 
-enum { TAB_AUDIO, TAB_CAMERA, TAB_SETTINGS, TABS };
-static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Settings" };
+enum { TAB_AUDIO, TAB_CAMERA, TAB_IMAGE, TAB_SETTINGS, TABS };
+static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Image", L"Settings" };
 
 /* ---- the controls ------------------------------------------------------- */
 
 enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
 enum { UI_STARTUP = 100, UI_CABLE, UI_USB, UI_MIRROR, UI_TOPMOST, UI_ROTATE, UI_SNAPSHOT,
-       UI_FULLSCREEN };          /* settings of this window only */
+       UI_FULLSCREEN, UI_COLOR, UI_RECORD };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -57,6 +57,10 @@ static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
 static const wchar_t *const res_names[] = { L"480p", L"720p HD", L"1080p FHD" };
 static const wchar_t *const fps_names[] = { L"15 fps", L"30 fps", L"60 fps" };
 static const wchar_t *const quality_names[] = { L"Low", L"Medium", L"High" };
+static const wchar_t *const exposure_names[] = { L"−2", L"−1", L"0", L"+1", L"+2" };
+static const wchar_t *const wb_names[] = { L"Auto", L"Warm", L"Neon", L"Sun", L"Cloudy" };
+static const wchar_t *const color_names[] = { L"Normal", L"Mono", L"Sepia", L"Negative" };
+static const wchar_t *const record_hint[] = { L"Video only, saved as AVI in Pictures\\VoXCam" };
 static const wchar_t *const off_on[] = { L"Off", L"On" };
 static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
 static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
@@ -88,6 +92,10 @@ static const Control controls[] = {
     { TAB_CAMERA, BUTTON, UI_FULLSCREEN, 340, 478, 246, 52, L"Fullscreen", fullscreen_hint, 1 },
     { TAB_CAMERA, SWITCH, UI_TOPMOST, 594, 478, 246, 52, L"Always on top",
       (const wchar_t *const[]){ L"Video window" }, 1 },
+    { TAB_IMAGE, SEG, VM_KEY_EXPOSURE, 340, 70, 500, 64, L"BRIGHTNESS", exposure_names, 5 },
+    { TAB_IMAGE, SEG, VM_KEY_WB, 340, 142, 500, 64, L"WHITE BALANCE", wb_names, 5 },
+    { TAB_IMAGE, SEG, UI_COLOR, 340, 214, 500, 64, L"COLOR FILTER", color_names, 4 },
+    { TAB_IMAGE, SWITCH, UI_RECORD, 340, 286, 500, 52, L"Record video", record_hint, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_USB, 340, 190, 500, 52, L"USB cable", cable_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
@@ -172,6 +180,8 @@ static int value_of(int key) {
     case UI_STARTUP: return starts_with_windows;
     case UI_MIRROR: return mirror;
     case UI_TOPMOST: return on_top;
+    case UI_COLOR: return color;
+    case UI_RECORD: return recording;
     }
     return key >= VM_KEY_CAMERA && key < VM_KEYS ? extra[key] : 0;
 }
@@ -813,6 +823,15 @@ static void click(int id) {
             save_dword(L"OnTop", on_top = !on_top);
             video_topmost();
         }
+        else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
+        else if (c->key == UI_RECORD) {
+            if (recording) {
+                recording = 0;
+                record_stop();
+            } else if (extra[VM_KEY_CAMERA] && phone_connected()) {
+                recording = 1;
+            }
+        }
         else if (c->key == UI_USB)
             ShellExecuteW(window, L"open", L"https://developer.android.com/tools/releases/platform-tools",
                           NULL, NULL, SW_SHOWNORMAL);
@@ -978,9 +997,15 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         else if (LOWORD(lp) == WM_RBUTTONUP) tray_menu();
         return 0;
     case WM_ENDSESSION:
-        if (wp) route_microphone(0);
+        if (wp) {
+            recording = 0;
+            record_stop();
+            route_microphone(0);
+        }
         return 0;
     case WM_DESTROY:
+        recording = 0;
+        record_stop();
         route_microphone(0);
         Shell_NotifyIconW(NIM_DELETE, &tray);
         PostQuitMessage(0);

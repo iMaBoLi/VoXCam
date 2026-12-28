@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 #define VM_PORT    50005
-#define VM_VERSION 5
+#define VM_VERSION 6
 #define VM_VIDEO_PORT 50006
 #define VM_HEADER  6
 #define VM_SAMPLES 480
@@ -14,7 +14,8 @@ enum { VM_AUDIO = 1, VM_DISCOVER, VM_OFFER, VM_HELLO, VM_STATUS, VM_BYE, VM_SET 
 enum { VM_ON = 1, VM_READY = 2, VM_BUSY = 4, VM_MUTED = 8 };
 enum { VM_KEY_MUTE = 1, VM_KEY_NOISE, VM_KEY_BOOST, VM_KEY_AMBIENT, VM_KEY_FILTER, VM_KEY_MODE,
        VM_KEY_CAMERA, VM_KEY_FACING, VM_KEY_TORCH, VM_KEY_ZOOM, VM_KEY_RES, VM_KEY_FPS,
-       VM_KEY_QUALITY, VM_KEY_GAIN, VM_KEYS };
+       VM_KEY_QUALITY, VM_KEY_GAIN,
+       VM_KEY_EXPOSURE, VM_KEY_WB, VM_KEYS };
 enum { VM_MODE_MIC, VM_MODE_SPEAKERS, VM_MODE_BOTH };    /* where the PC plays the voice */
 /* flags, noise, boost, loss, ambient, filter, mode, then keys 7.. at their own number */
 #define VM_STATE VM_KEYS

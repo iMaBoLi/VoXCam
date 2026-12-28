@@ -1,6 +1,6 @@
-# Protocol v5 (UDP, port 50005)
+# Protocol v6 (UDP, port 50005)
 
-6-byte header: `'V' 'M'`, version (`5`), type (1 byte), sequence number (uint16, little-endian).
+6-byte header: `'V' 'M'`, version (`6`), type (1 byte), sequence number (uint16, little-endian).
 
 | Type | Direction | Payload |
 |------|-----------|---------|
@@ -12,16 +12,17 @@
 | 6 BYE      | phone → PC | empty; the phone stopped |
 | 7 SET      | phone → PC | key, value |
 
-**State** is 15 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal,
+**State** is 17 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal,
 1 loud, 2 max), lost audio packets in percent, ambient removal (0/1), voice filter (0 none,
 1 deep, 2 thin, 3 chipmunk, 4 monster, 5 robot, 6 radio, 7 echo, 8 megaphone, 9 cave, 10 alien), output mode (0 microphone,
-1 speakers, 2 both), then the values of keys `7`–`14`.
+1 speakers, 2 both), then the values of keys `7`–`16`.
 
 **SET keys:** `1` mute (0/1), `2` noise removal, `3` voice boost, `4` ambient removal, `5` voice
 filter, `6` output mode. The phone repeats a SET with every HELLO until STATUS shows the new
 value. Camera keys: `7` camera (0/1), `8` lens (0 back, 1 front), `9` torch (0/1), `10` zoom
 (1×/2×/4×), `11` resolution (480p/720p/1080p), `12` fps (15/30/60), `13` quality (low/medium/high),
-`14` microphone gain (50/100/150/200 %).
+`14` microphone gain (50/100/150/200 %), `15` brightness
+(0–4 for −2…+2), `16` white balance (auto, warm, fluorescent, daylight, cloudy).
 
 ## USB (TCP, port 50005)
 

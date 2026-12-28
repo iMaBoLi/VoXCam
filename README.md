@@ -24,6 +24,8 @@
 - 480p / 720p / 1080p, 15 / 30 / 60 fps, three quality levels
 - Front or back camera, torch, 1× / 2× / 4× zoom
 - Mirror, rotate, fullscreen, always on top, snapshot
+- Brightness, white balance, colour filters (mono, sepia, negative)
+- Video recording (AVI), live resolution and frame-rate display
 
 ### ⚡ Connection
 - Automatic discovery and fast reconnect on Wi-Fi

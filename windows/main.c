@@ -60,10 +60,11 @@ static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
 static volatile LONG ambient, voice_filter, output_mode;
 /* camera and gain settings, by VM_KEY_*; the camera and torch are never saved */
 static volatile LONG extra[VM_KEYS];
-static const int extra_max[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3 };
-static const int extra_default[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };
+static const int extra_max[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4 };
+static const int extra_default[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 0 };
 static const wchar_t *const extra_value[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0,
-    L"Facing", 0, L"Zoom", L"Resolution", L"Fps", L"Quality", L"Gain" };
+    L"Facing", 0, L"Zoom", L"Resolution", L"Fps", L"Quality", L"Gain",
+    L"Exposure", L"WhiteBalance" };
 static volatile LONG owner_ip;          /* of the phone being served */
 static Dsp dsp;                         /* network thread only */
 static wchar_t phone_name[VM_NAME_MAX + 1];
@@ -589,6 +590,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     InitializeCriticalSection(&lock);
     InitializeCriticalSection(&video_lock);
+    InitializeCriticalSection(&record_lock);
     InitializeCriticalSection(&net_lock);
     WSAStartup(MAKEWORD(2, 2), &wsa);
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -623,6 +625,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     mirror = load_dword(L"Mirror", 0) != 0;
     turns = load_dword(L"Turns", 0) & 3;
     on_top = load_dword(L"OnTop", 0) != 0;
+    color = load_dword(L"Color", 0) & 3;
     video_init(inst);
     video_topmost();
     SOCKET video = listen_tcp(VM_VIDEO_PORT);
