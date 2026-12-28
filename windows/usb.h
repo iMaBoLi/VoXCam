@@ -1,5 +1,6 @@
 /* The USB cable: the same packets over TCP, each after its length (uint16,
    little-endian), and adb forwarding the phone's ports here. Included once by main.c. */
+static volatile LONG usb_mode;      /* the cable was chosen in the window */
 static volatile LONG usb_state;     /* 0 no adb, 1 no phone, 2 forwarding, 3 downloading adb */
 
 static unsigned __stdcall cable_thread(void *arg) {
@@ -89,7 +90,7 @@ static unsigned __stdcall adb_thread(void *arg) {
     DWORD tried = 0;
     for (;; Sleep(1000)) {
         wchar_t adb[MAX_PATH];
-        if (phone_connected()) continue;
+        if (!usb_mode || phone_connected()) continue;
         if (!find_adb(adb)) {
             if (!tried || GetTickCount() - tried > 60000) {   /* offline: try later */
                 usb_state = 3;

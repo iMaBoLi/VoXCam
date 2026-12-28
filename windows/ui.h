@@ -34,7 +34,7 @@ static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Image", L
 /* ---- the controls ------------------------------------------------------- */
 
 enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
-enum { UI_STARTUP = 100, UI_CABLE, UI_USB, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD };          /* settings of this window only */
+enum { UI_STARTUP = 100, UI_CABLE, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD, UI_LINK };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -66,10 +66,12 @@ static const wchar_t *const off_on[] = { L"Off", L"On" };
 static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
 static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
 static const wchar_t *const vcam_hint[] = { L"Click once to install (asks for administrator)" };
+static const wchar_t *const link_names[] = { L"Wi-Fi", L"USB cable" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
 static const Control controls[] = {
+    { -1, SEG, UI_LINK, 20, 454, 300, 58, L"CONNECTION", link_names, 2 },     /* on every tab */
     { TAB_AUDIO, SEG, VM_KEY_MODE, 340, 70, 500, 64, L"SEND VOICE TO", mode_names, 3 },
     { TAB_AUDIO, DEVICE, SINK_MIC, 340, 140, 500, 30, L"Cable", NULL, 1 },
     { TAB_AUDIO, DEVICE, SINK_SPEAKERS, 340, 174, 500, 30, L"Speakers", NULL, 1 },
@@ -96,7 +98,6 @@ static const Control controls[] = {
     { TAB_IMAGE, GRID, UI_COLOR, 340, 214, 500, 100, L"COLOR FILTER", color_names, 8 },
     { TAB_IMAGE, SWITCH, UI_RECORD, 340, 322, 500, 52, L"Record video", record_hint, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
-    { TAB_SETTINGS, BUTTON, UI_USB, 340, 190, 500, 52, L"USB cable", cable_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
 };
 #define CONTROLS ((int)(sizeof controls / sizeof *controls))
@@ -177,6 +178,7 @@ static int value_of(int key) {
     case VM_KEY_AMBIENT: return ambient != 0;
     case VM_KEY_FILTER: return voice_filter;
     case UI_STARTUP: return starts_with_windows;
+    case UI_LINK: return usb_mode;
     case UI_MIRROR: return mirror;
     case UI_COLOR: return color;
     case UI_RECORD: return recording;
@@ -300,12 +302,7 @@ static void arc(GpGraphics *g, GpBrush *brush, ARGB color, float width,
 static void row(GpGraphics *g, const Control *c) {
     fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 16);
     text(g, c->title, 13.5f, 1, C_TEXT, c->x + 16, c->y + 8, c->w - 90, 0);
-    static const wchar_t *const usb_hints[] = {
-        L"adb is downloaded automatically: check the internet",
-        L"Plug in the phone and allow USB debugging",
-        L"Ready: switch the phone to USB",
-        L"Downloading adb…" };
-    const wchar_t *hint = c->key == UI_USB ? usb_hints[usb_state] : c->labels[0];
+    const wchar_t *hint = c->labels[0];
     wchar_t live[64];
     if (c->key == UI_VCAM && vcam_installed)
         hint = L"Installed: choose “VoXCam” as the camera in Telegram, Zoom, …";
@@ -498,7 +495,12 @@ static void paint(GpGraphics *g) {
     DWORD size = VM_NAME_MAX + 1;
     GetComputerNameExW(ComputerNamePhysicalDnsHostname, host, &size);
     text(g, host, 12, 1, C_TEXT, 20, 516, 300, 1);
-    text(g, addresses, 11, 0, C_MUTED, 20, 536, 300, 1);
+    static const wchar_t *const usb_text[] = {
+        L"adb is missing: check the internet", L"Plug in the phone, allow USB debugging",
+        L"Cable ready", L"Downloading adb…" };
+    text(g, usb_mode ? usb_text[usb_state] : addresses, 11, 0, C_MUTED, 20, 536, 300, 1);
+    for (int n = 0; n < CONTROLS; n++)
+        if (controls[n].tab < 0) draw_control(g, n);
 
     /* tabs */
     fill_round(g, C_CARD, 340, 14, 500, 42, 21);
@@ -713,7 +715,7 @@ static int hit_test(LPARAM lp) {
     for (int i = 0; i < TABS; i++)
         if (inside(HIT_TAB + i, x, y)) return HIT_TAB + i;
     for (int n = 0; n < CONTROLS; n++)
-        for (int i = 0; controls[n].tab == tab && i < controls[n].count; i++)
+        for (int i = 0; (controls[n].tab == tab || controls[n].tab < 0) && i < controls[n].count; i++)
             if (inside(HIT(n, i), x, y)) return HIT(n, i);
     return HIT_NONE;
 }
@@ -816,6 +818,7 @@ static void click(int id) {
         const Control *c = &controls[id / 32 - 1];
         if (c->kind == DEVICE) choose_output(c->key, rect_of(id));
         else if (c->key == UI_STARTUP) toggle_autostart();
+        else if (c->key == UI_LINK) save_dword(L"Cable", usb_mode = id % 32);
         else if (c->key == UI_MIRROR) save_dword(L"Mirror", mirror = id % 32);
         else if (c->key == UI_ROTATE) save_dword(L"Turns", turns = (turns + 1) & 3);
         else if (c->key == UI_SNAPSHOT) video_snapshot();
@@ -834,9 +837,6 @@ static void click(int id) {
                 recording = 1;
             }
         }
-        else if (c->key == UI_USB)
-            ShellExecuteW(window, L"open", L"https://developer.android.com/tools/releases/platform-tools",
-                          NULL, NULL, SW_SHOWNORMAL);
         else if (c->key == UI_CABLE)
             ShellExecuteW(window, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
         else if (c->kind == SWITCH) change(c->key, !value_of(c->key));

@@ -41,7 +41,7 @@ public class MainActivity extends Activity {
     private Backdrop backdrop;
     private LinearLayout modeCard, noiseCard, boostCard, filterCard, gainCard;
     private int shownChip, shownMute = -1;
-    private Segments tabs;
+    private Segments tabs, link;
     private LinearLayout[] pages;
 
     private List<Link.Computer> found = Collections.emptyList();
@@ -110,6 +110,11 @@ public class MainActivity extends Activity {
         mute.setOnClickListener(v -> send(Protocol.KEY_MUTE, MicService.muted ? 0 : 1));
         add(page, mute, 8);
 
+        Segments link = new Segments(this, 2, 44, this::chooseLink,
+                getString(R.string.wifi), getString(R.string.usb));
+        link.select(prefs.getBoolean("usb", false) ? 1 : 0);
+        this.link = link;
+        add(page, link, 12);
         tabs = new Segments(this, 3, 40, this::showTab, getString(R.string.tab_audio),
                 getString(R.string.tab_camera), getString(R.string.tab_settings));
         add(page, tabs, 16);
@@ -200,18 +205,6 @@ public class MainActivity extends Activity {
         Fx.bouncy(computerCard);
         add(settings, computerCard, 12);
 
-        Toggle cable = new Toggle(this, R.string.usb, R.string.usb_hint);
-        cable.setChecked(prefs.getBoolean("usb", false), false);
-        cable.setOnClickListener(v -> {
-            if (MicService.running) {
-                Toast.makeText(this, R.string.usb_off_first, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            cable.setChecked(!cable.isChecked(), true);
-            prefs.edit().putBoolean("usb", cable.isChecked()).apply();
-            nextSearch = 0;
-        });
-        add(settings, cable, 12);
 
         Toggle auto = new Toggle(this, R.string.auto_start, 0);
         auto.setChecked(prefs.getBoolean("autostart", false), false);
@@ -238,6 +231,18 @@ public class MainActivity extends Activity {
 
         if (saved == null && prefs.getBoolean("autostart", false) && !MicService.running) {
             handler.post(this::toggle);
+        }
+    }
+
+    /** Wi-Fi or the USB cable; a running session restarts on the new one. */
+    private void chooseLink(int index) {
+        if (prefs.getBoolean("usb", false) == (index == 1)) return;
+        prefs.edit().putBoolean("usb", index == 1).apply();
+        link.select(index);
+        nextSearch = 0;
+        if (MicService.running) {
+            stopService(new Intent(this, MicService.class));
+            handler.postDelayed(this::start, 500);
         }
     }
 
