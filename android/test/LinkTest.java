@@ -1,11 +1,11 @@
-package io.github.imaboli.voice;
+package io.github.imaboli.voxcam;
 
 import java.util.List;
 
 /**
- * Runs the phone's networking against a running Voice.exe on the same network:
+ * Runs the phone's networking against a running VoXCam.exe on the same network:
  *   javac -d /tmp/t app/src/main/java/io/github/imaboli/voice/{Protocol,Link}.java test/LinkTest.java
- *   java -cp /tmp/t io.github.imaboli.voice.LinkTest [seconds]
+ *   java -cp /tmp/t io.github.imaboli.voxcam.LinkTest [seconds]
  * Prints each state change and sends a 500 Hz tone while live.
  */
 public class LinkTest {

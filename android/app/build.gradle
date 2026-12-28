@@ -1,15 +1,15 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'io.github.imaboli.voice'
+    namespace 'io.github.imaboli.voxcam'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'io.github.imaboli.voice'
+        applicationId 'io.github.imaboli.voxcam'
         minSdk 23
         targetSdk 34
-        versionCode 4
-        versionName '1.2.1'
+        versionCode 1
+        versionName '1.0.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

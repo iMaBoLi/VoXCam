@@ -1,8 +1,8 @@
 /* The window, its popup menus and the tray icon. Included once by main.c.
    Coordinates are logical pixels of a 780x576 canvas, scaled to the monitor. */
-#define WINDOW_CLASS L"VoiceMic"
-#define MENU_CLASS   L"VoiceMenu"
-#define APP_VERSION  L"v1.2.1"
+#define WINDOW_CLASS L"VoXCam"
+#define MENU_CLASS   L"VoXCamMenu"
+#define APP_VERSION  L"v1.0.0"
 #define WM_APP_SHOW  (WM_APP + 1)
 #define WM_APP_TRAY  (WM_APP + 2)
 #define UI_W 780
@@ -392,7 +392,7 @@ static void paint(GpGraphics *g) {
 
     /* header */
     logo(g, 20, 14);
-    text(g, L"Voice", 19, 1, C_TEXT, 66, 11, 120, 0);
+    text(g, L"VoXCam", 19, 1, C_TEXT, 66, 11, 120, 0);
     text(g, APP_VERSION, 11, 0, C_MUTED, 67, 34, 120, 0);
     const wchar_t *chip = !on ? L"OFF" : !connected ? L"WAITING" : muted ? L"MUTED" : L"CONNECTED";
     ARGB tone = !on ? C_MUTED : !connected ? C_CYAN : muted ? C_RED : C_GREEN;
@@ -424,7 +424,7 @@ static void paint(GpGraphics *g) {
         color = muted ? C_RED : C_GREEN;
     } else {
         wcscpy(title, L"Ready");
-        wcscpy(detail, L"Open Voice on your phone and tap the button");
+        wcscpy(detail, L"Open VoXCam on your phone and tap the button");
     }
     text(g, title, 25, 1, color, 10, 268, 370, 1);
     text(g, detail, 12.5f, 0, C_MUTED, 20, 304, 350, 1);
@@ -698,7 +698,7 @@ static int hit_test(LPARAM lp) {
 }
 
 static void update_tray(void) {
-    swprintf(tray.szTip, 128, L"Voice — %ls",
+    swprintf(tray.szTip, 128, L"VoXCam — %ls",
              !enabled ? L"off" : muted ? L"muted" : phone_connected() ? L"live" : L"ready");
     Shell_NotifyIconW(NIM_MODIFY, &tray);
 }
@@ -766,7 +766,7 @@ static void show_window(void) {
 
 static void tray_menu(void) {
     Item items[] = {
-        { 1, 0, L"Open Voice" },
+        { 1, 0, L"Open VoXCam" },
         { 2, 0, enabled ? L"Turn off" : L"Turn on" },
         { 5, muted != 0, L"Mute   (Ctrl+Alt+M)" },
         { 0, 0, NULL },
@@ -781,7 +781,7 @@ static void tray_menu(void) {
     };
     POINT at;
     GetCursorPos(&at);
-    int chosen = popup_menu(L"VOICE", items, sizeof items / sizeof *items, at, 250);
+    int chosen = popup_menu(L"VOXCAM", items, sizeof items / sizeof *items, at, 250);
     if (chosen == 1) show_window();
     else if (chosen == 2) toggle_power();
     else if (chosen == 3) toggle_autostart();
@@ -870,7 +870,7 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         tray.uCallbackMessage = WM_APP_TRAY;
         tray.hIcon = LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1), IMAGE_ICON,
                                 GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
-        wcscpy(tray.szTip, L"Voice");
+        wcscpy(tray.szTip, L"VoXCam");
         Shell_NotifyIconW(NIM_ADD, &tray);
         local_addresses(addresses, 128);
         starts_with_windows = autostart_enabled();
@@ -988,7 +988,7 @@ static void show_error(const wchar_t *message) {
     Item items[] = { { 1, 0, message }, { 0, 0, NULL }, { 2, 0, L"Close" } };
     POINT at = { GetSystemMetrics(SM_CXSCREEN) / 2 - (int)(210 * scale),
                  GetSystemMetrics(SM_CYSCREEN) / 3 };
-    popup_menu(L"VOICE  ·  CANNOT START", items, 3, at, 420);
+    popup_menu(L"VOXCAM  ·  CANNOT START", items, 3, at, 420);
 }
 
 static int run_ui(HINSTANCE inst, int show) {
@@ -1000,7 +1000,7 @@ static int run_ui(HINSTANCE inst, int show) {
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
     wc.lpszClassName = WINDOW_CLASS;
     RegisterClassW(&wc);
-    HWND w = CreateWindowW(WINDOW_CLASS, L"Voice", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
+    HWND w = CreateWindowW(WINDOW_CLASS, L"VoXCam", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                            CW_USEDEFAULT, CW_USEDEFAULT, UI_W, UI_H, NULL, NULL, inst, NULL);
     BOOL dark = TRUE;
     COLORREF caption = RGB(0x1B, 0x14, 0x40);

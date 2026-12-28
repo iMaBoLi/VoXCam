@@ -1,4 +1,4 @@
-/* Voice: receives the phone's microphone over UDP and plays it into an output
+/* VoXCam: receives the phone's microphone over UDP and plays it into an output
    device. With a virtual audio cable as that device, it becomes a microphone.
    This file: audio, network, settings. ui.h: the window and the tray icon. */
 #define COBJMACROS
@@ -34,7 +34,7 @@
 #define AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY 0x08000000
 #endif
 
-#define APP_KEY L"Software\\Voice"
+#define APP_KEY L"Software\\VoXCam"
 #define RUN_KEY L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define MAX_DEVICES 32
 
@@ -90,7 +90,7 @@ static void save_dword(const wchar_t *name, DWORD value) {
 }
 
 static int autostart_enabled(void) {
-    return !RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, L"Voice", RRF_RT_REG_SZ, NULL, NULL, NULL);
+    return !RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, L"VoXCam", RRF_RT_REG_SZ, NULL, NULL, NULL);
 }
 
 /* Windows starts us minimised to the tray. */
@@ -99,10 +99,10 @@ static void set_autostart(int on) {
         wchar_t path[MAX_PATH], command[MAX_PATH + 16];
         GetModuleFileNameW(NULL, path, MAX_PATH);
         swprintf(command, MAX_PATH + 16, L"\"%ls\" --tray", path);
-        RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, L"Voice", REG_SZ, command,
+        RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, L"VoXCam", REG_SZ, command,
                         (DWORD)((wcslen(command) + 1) * sizeof(wchar_t)));
     } else {
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, L"Voice");
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, L"VoXCam");
     }
 }
 
@@ -526,7 +526,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     WSADATA wsa;
     int in_tray = wcsstr(cmd, L"--tray") != NULL;
 
-    CreateMutexW(NULL, TRUE, L"VoiceMicSingleInstance");
+    CreateMutexW(NULL, TRUE, L"VoXCamSingleInstance");
     if (GetLastError() == ERROR_ALREADY_EXISTS) {      /* show the running one */
         HWND other = FindWindowW(WINDOW_CLASS, NULL);
         if (other && !in_tray) {

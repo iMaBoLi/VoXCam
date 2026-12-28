@@ -16,8 +16,8 @@ jobs:
       - run: windows/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Voice-windows
-          path: windows/Voice.exe
+          name: VoXCam-windows
+          path: windows/VoXCam.exe
 
   android:
     runs-on: ubuntu-latest
@@ -33,5 +33,5 @@ jobs:
       - run: gradle -p android assembleDebug lintDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: Voice-android
+          name: VoXCam-android
           path: android/app/build/outputs/apk/debug/app-debug.apk

@@ -1,4 +1,4 @@
-package io.github.imaboli.voice;
+package io.github.imaboli.voxcam;
 
 import java.nio.charset.Charset;
 

@@ -89,7 +89,7 @@ def write(path, text):
     path.write_text(text)
 
 
-render(256).save(ROOT / "windows/voice.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+render(256).save(ROOT / "windows/voxcam.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
 write(RES / "drawable/ic_foreground.xml", vector(108, 108, 0))
 write(RES / "drawable/ic_notification.xml", vector(24, 64, 22))
 write(RES / "drawable/ic_background.xml", '''<?xml version="1.0" encoding="utf-8"?>

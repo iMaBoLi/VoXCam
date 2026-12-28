@@ -1,4 +1,4 @@
-package io.github.imaboli.voice;
+package io.github.imaboli.voxcam;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -79,12 +79,12 @@ public class MicService extends Service {
         }
 
         wakeLock = getSystemService(PowerManager.class)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "voice:mic");
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "voxcam:mic");
         wakeLock.acquire();
         WifiManager wifi = getApplicationContext().getSystemService(WifiManager.class);
         wifiLock = wifi.createWifiLock(Build.VERSION.SDK_INT >= 29
                 ? WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "voice:mic");
+                : WifiManager.WIFI_MODE_FULL_HIGH_PERF, "voxcam:mic");
         wifiLock.acquire();
 
         running = true;
@@ -97,7 +97,7 @@ public class MicService extends Service {
         Notification.Builder b;
         if (Build.VERSION.SDK_INT >= 26) {
             getSystemService(NotificationManager.class).createNotificationChannel(
-                    new NotificationChannel("mic", "Voice", NotificationManager.IMPORTANCE_LOW));
+                    new NotificationChannel("mic", "VoXCam", NotificationManager.IMPORTANCE_LOW));
             b = new Notification.Builder(this, "mic");
         } else {
             b = new Notification.Builder(this);
@@ -111,7 +111,7 @@ public class MicService extends Service {
         String name = computer;
         return b.setSmallIcon(R.drawable.ic_notification)
                 .setColor(getColor(R.color.violet))
-                .setContentTitle("Voice — " + getString(Ui.title(state)))
+                .setContentTitle("VoXCam — " + getString(Ui.title(state)))
                 .setContentText(name != null ? name : getString(Ui.detail(state)))
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(null,

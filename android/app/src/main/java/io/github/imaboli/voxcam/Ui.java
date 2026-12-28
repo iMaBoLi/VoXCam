@@ -1,4 +1,4 @@
-package io.github.imaboli.voice;
+package io.github.imaboli.voxcam;
 
 /** The wording of each state, shared by the screen and the notification. */
 final class Ui {

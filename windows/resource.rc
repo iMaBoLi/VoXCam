@@ -1,18 +1,18 @@
 #include <windows.h>
-1 ICON "voice.ico"
+1 ICON "voxcam.ico"
 1 RT_MANIFEST "app.manifest"
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,2,1,0
-PRODUCTVERSION 1,2,1,0
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "FileDescription", "Voice"
-      VALUE "ProductName", "Voice"
-      VALUE "ProductVersion", "1.2.1"
-      VALUE "FileVersion", "1.2.1"
+      VALUE "FileDescription", "VoXCam"
+      VALUE "ProductName", "VoXCam"
+      VALUE "ProductVersion", "1.0.0"
+      VALUE "FileVersion", "1.0.0"
     END
   END
   BLOCK "VarFileInfo"

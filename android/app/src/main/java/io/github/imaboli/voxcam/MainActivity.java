@@ -1,4 +1,4 @@
-package io.github.imaboli.voice;
+package io.github.imaboli.voxcam;
 
 import android.Manifest;
 import android.app.Activity;
@@ -72,7 +72,7 @@ public class MainActivity extends Activity {
         LinearLayout names = new LinearLayout(this);
         names.setOrientation(LinearLayout.VERTICAL);
         names.setPadding(dp(10), 0, 0, 0);
-        add(names, label("Voice", 20, R.color.text, true), 0);
+        add(names, label("VoXCam", 20, R.color.text, true), 0);
         add(names, label("v" + version(), 12, R.color.muted, false), 0);
         header.addView(names, new LinearLayout.LayoutParams(0, -2, 1));
         chip = label("", 11, R.color.muted, true);

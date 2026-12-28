@@ -1,4 +1,4 @@
-package io.github.imaboli.voice;
+package io.github.imaboli.voxcam;
 
 import android.content.Context;
 import android.graphics.Canvas;

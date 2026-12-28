@@ -8,6 +8,6 @@ for f in rnnoise/*.c; do
   x86_64-w64-mingw32-gcc -O3 -w -Irnnoise -c "$f" -o "${f%.c}.o"
 done
 x86_64-w64-mingw32-gcc -Os -s -static -municode -mwindows -Wall -Wextra \
-  -finput-charset=UTF-8 main.c rnnoise/*.o resource.o -o Voice.exe \
+  -finput-charset=UTF-8 main.c rnnoise/*.o resource.o -o VoXCam.exe \
   -lws2_32 -lole32 -liphlpapi -lgdiplus -lgdi32 -ldwmapi -lshell32 -ladvapi32 -lm
 rm resource.o rnnoise/*.o
