@@ -82,15 +82,7 @@ typedef struct {
 /* ------------------------------------------------------------ the pictures */
 
 static void open_memory(Camera *c) {
-    SECURITY_ATTRIBUTES sa = { sizeof sa, NULL, FALSE };
-    /* the services may do everything, signed-in users read and write */
-    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(
-            L"D:(A;;GA;;;SY)(A;;GA;;;LS)(A;;GRGW;;;AU)", SDDL_REVISION_1,
-            &sa.lpSecurityDescriptor, NULL))
-        return;
-    c->mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, &sa, PAGE_READWRITE, 0, (DWORD)VCAM_BYTES,
-                                    VCAM_MEMORY);
-    LocalFree(sa.lpSecurityDescriptor);
+    if (!c->mapping) c->mapping = vcam_file_map();
     if (c->mapping) c->frame = MapViewOfFile(c->mapping, FILE_MAP_ALL_ACCESS, 0, 0, 0);
 }
 
@@ -98,6 +90,7 @@ static void open_memory(Camera *c) {
    black around it; all black when nothing arrives. */
 static void draw(Camera *c, BYTE *to, LONG pitch) {
     int w = c->width, h = c->height, sw = 0, sh = 0;
+    if (!c->frame) open_memory(c);
     VcamFrame *f = c->frame;
     if (f) {
         f->front = c->front;
@@ -624,6 +617,10 @@ PASS(GetItemByIndex, (IMFActivate *This, UINT32 i, GUID *k, PROPVARIANT *v), i, 
 PASS(CopyAllItems, (IMFActivate *This, IMFAttributes *to), to)
 
 static HRESULT STDMETHODCALLTYPE act_activate(IMFActivate *This, REFIID iid, void **out) {
+    if (SELF->camera && SELF->camera->shut) {
+        camera_drop(SELF->camera);
+        SELF->camera = NULL;
+    }
     if (!SELF->camera) {
         HRESULT hr = camera_create(SELF->a, &SELF->camera);
         if (FAILED(hr)) return hr;

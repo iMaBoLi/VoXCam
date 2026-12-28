@@ -5,7 +5,7 @@
      Camera app needs.
    Included once by video.h. */
 #include "mfcam/shared.h"
-#define VCAM_VERSION 3          /* raise to make the app install again */
+#define VCAM_VERSION 4          /* raise to make the app install again */
 typedef struct {
     DWORD max_size;
     int width, height, stride, format, resize, mirror, timeout;
@@ -70,7 +70,7 @@ static VcamFrame *mf_frame;
 /* The memory exists while an app uses the Media Foundation camera. */
 static int vcam_open_mf(void) {
     if (!mf_frame) {
-        if (!mf_mapping) mf_mapping = OpenFileMappingW(FILE_MAP_WRITE, FALSE, VCAM_MEMORY);
+        if (!mf_mapping) mf_mapping = vcam_file_map();
         if (mf_mapping) mf_frame = MapViewOfFile(mf_mapping, FILE_MAP_WRITE, 0, 0, 0);
     }
     return mf_frame != NULL;
@@ -154,11 +154,13 @@ static int vcam_extract(int id, const wchar_t *path) {
 static int vcam_install(HWND owner) {
     wchar_t temp[MAX_PATH], files[MAX_PATH], system[MAX_PATH], cmd[MAX_PATH + 16];
     wchar_t path[3][MAX_PATH + 32], arguments[16 * MAX_PATH];
+    wchar_t data[MAX_PATH];
     if (!GetTempPathW(MAX_PATH, temp) || !GetSystemDirectoryW(system, MAX_PATH) ||
-        SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, files))
+        SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, files) ||
+        SHGetFolderPathW(NULL, CSIDL_COMMON_APPDATA, NULL, 0, data))
         return 0;
     static const wchar_t *const names[] = {
-        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF3.dll" };
+        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF4.dll" };
     for (int i = 0; i < 3; i++) {
         swprintf(path[i], MAX_PATH + 32, L"%ls%ls", temp, names[i]);
         if (!vcam_extract(101 + i, path[i])) return 0;
@@ -168,10 +170,13 @@ static int vcam_install(HWND owner) {
              L"/s /c \"(if not exist \"%ls\\VoXCam\" mkdir \"%ls\\VoXCam\")"
              L" & copy /y \"%ls\" \"%ls\\VoXCam\\\" & copy /y \"%ls\" \"%ls\\VoXCam\\\""
              L" & copy /y \"%ls\" \"%ls\\VoXCam\\\""
+             L" & (if not exist \"%ls\\VoXCam\" mkdir \"%ls\\VoXCam\")"
+             L" & icacls \"%ls\\VoXCam\" /grant \"*S-1-1-0:(OI)(CI)M\""
              L" & regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter32.dll\" \"/i:UnityCaptureName=VoXCam\""
              L" && regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter64.dll\" \"/i:UnityCaptureName=VoXCam\""
-             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF3.dll\"\"",
-             files, files, path[0], files, path[1], files, path[2], files, files, files, files);
+             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF4.dll\"\"",
+             files, files, path[0], files, path[1], files, path[2], files, data, data, data,
+             files, files, files);
     SHELLEXECUTEINFOW run = { .cbSize = sizeof run, .fMask = SEE_MASK_NOCLOSEPROCESS, .hwnd = owner,
                               .lpVerb = L"runas", .lpFile = cmd, .lpParameters = arguments,
                               .nShow = SW_HIDE };
