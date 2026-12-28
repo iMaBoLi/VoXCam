@@ -26,6 +26,9 @@ DEFINE_GUID(STREAM_SHARED, 0x1cb378e9, 0xb279, 0x41d4, 0xaf, 0x97, 0x34, 0xa2, 0
 DEFINE_GUID(STREAM_SOURCES, 0x17145fd1, 0x1b2b, 0x423c, 0x80, 0x01, 0x2b, 0x68, 0x33, 0xed, 0x35, 0x88);
 DEFINE_GUID(CAPTURE_PIN, 0xfb6c4281, 0x0353, 0x11d1, 0x90, 0x5f, 0x00, 0x00, 0xc0, 0xcc, 0x16, 0xba);
 
+DEFINE_GUID(PROFILES, 0x36ebdc44, 0xb12c, 0x441b, 0x89, 0xf4, 0x08, 0xb2, 0xf4, 0x1a, 0x9c, 0xfc);
+DEFINE_GUID(PROFILE_LEGACY, 0xb4894d81, 0x62b7, 0x4eec, 0x87, 0x40, 0x80, 0x65, 0x8c, 0x4a, 0x9d, 0x3e);
+
 #define FPS 30
 static const struct { UINT32 w, h; } sizes[] = { { 1280, 720 }, { 1920, 1080 }, { 640, 360 } };
 #define SIZES (sizeof sizes / sizeof *sizes)
@@ -487,6 +490,27 @@ static HRESULT make_type(UINT32 w, UINT32 h, IMFMediaType **out) {
     return S_OK;
 }
 
+/* The Camera app looks for a sensor profile before it records. */
+static void add_profile(IMFAttributes *a) {
+    typedef HRESULT (WINAPI *NewCollection)(IUnknown **);
+    typedef HRESULT (WINAPI *NewProfile)(REFGUID, UINT32, LPCWSTR, IUnknown **);
+    typedef HRESULT (STDMETHODCALLTYPE *AddFilter)(IUnknown *, UINT32, LPCWSTR);
+    typedef HRESULT (STDMETHODCALLTYPE *AddProfile)(IUnknown *, IUnknown *);
+    HMODULE dll = LoadLibraryW(L"mfsensorgroup.dll");
+    if (!dll) return;
+    NewCollection new_collection = (NewCollection)(void *)GetProcAddress(dll, "MFCreateSensorProfileCollection");
+    NewProfile new_profile = (NewProfile)(void *)GetProcAddress(dll, "MFCreateSensorProfile");
+    IUnknown *all = NULL, *one = NULL;
+    if (new_collection && new_profile && SUCCEEDED(new_collection(&all)) &&
+        SUCCEEDED(new_profile(&PROFILE_LEGACY, 0, NULL, &one)) &&
+        /* IMFSensorProfile::AddProfileFilter is entry 4, IMFSensorProfileCollection::AddProfile 5 */
+        SUCCEEDED(((AddFilter)(*(void ***)one)[4])(one, 0, L"((RES==;FRT<=30,1;SUT==))")) &&
+        SUCCEEDED(((AddProfile)(*(void ***)all)[5])(all, one)))
+        IMFAttributes_SetUnknown(a, &PROFILES, all);
+    if (one) IUnknown_Release(one);
+    if (all) IUnknown_Release(all);
+}
+
 static HRESULT camera_create(IMFAttributes *from, Camera **out) {
     IMFMediaType *types[SIZES] = { 0 };
     IMFMediaTypeHandler *handler = NULL;
@@ -506,6 +530,7 @@ static HRESULT camera_create(IMFAttributes *from, Camera **out) {
     if (SUCCEEDED(hr)) hr = MFCreateEventQueue(&c->stream_events);
     if (SUCCEEDED(hr)) hr = MFCreateAttributes(&c->attributes, 4);
     if (SUCCEEDED(hr)) hr = IMFAttributes_CopyAllItems(from, c->attributes);
+    if (SUCCEEDED(hr)) add_profile(c->attributes);
     if (SUCCEEDED(hr)) hr = MFCreateAttributes(&c->stream_attributes, 4);
     if (SUCCEEDED(hr)) hr = add_stream_attributes(c->stream_attributes);
     for (int i = 0; SUCCEEDED(hr) && i < (int)SIZES; i++) hr = make_type(sizes[i].w, sizes[i].h, &types[i]);
