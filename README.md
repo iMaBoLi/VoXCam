@@ -53,7 +53,7 @@ Put both devices on the same network. If the PC is not found, tap the computer c
 
 ### USB cable
 1. Enable **USB debugging** in the phone's developer options.
-2. Put [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) `adb.exe` (with its DLLs) next to `VoXCam.exe`, or have `adb` in `PATH`.
+2. Nothing to install on the PC: if `adb` is missing, VoXCam downloads Google's [platform-tools](https://developer.android.com/tools/releases/platform-tools) automatically (internet needed once).
 3. Plug in the cable, allow debugging on the phone, and turn on **Settings → USB cable** in the phone app.
 
 Without ADB, turning on **USB tethering** also works with the Wi-Fi mode.

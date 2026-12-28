@@ -293,9 +293,10 @@ static void row(GpGraphics *g, const Control *c) {
     fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 16);
     text(g, c->title, 13.5f, 1, C_TEXT, c->x + 16, c->y + 8, c->w - 90, 0);
     static const wchar_t *const usb_hints[] = {
-        L"Put adb.exe next to VoXCam.exe, or use USB tethering",
+        L"adb is downloaded automatically: check the internet",
         L"Plug in the phone and allow USB debugging",
-        L"Ready: switch the phone to USB" };
+        L"Ready: switch the phone to USB",
+        L"Downloading adb…" };
     const wchar_t *hint = c->key == UI_USB ? usb_hints[usb_state] : c->labels[0];
     text(g, hint, 11, 0, C_MUTED, c->x + 16, c->y + 28, c->w - 90, 0);
 }
