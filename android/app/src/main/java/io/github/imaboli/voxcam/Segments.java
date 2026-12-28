@@ -17,7 +17,7 @@ final class Segments extends ViewGroup {
     }
 
     private final TextView[] items;
-    private final Drawable thumb, cell;
+    private final Drawable thumb, cell, track;
     private final int columns, height, gap;
     private int selected = -2;
     // where the highlight is, in cells
@@ -29,8 +29,9 @@ final class Segments extends ViewGroup {
         this.columns = columns;
         height = Fx.dp(context, heightDp);
         gap = Fx.dp(context, 6);
-        thumb = Fx.gradient(context, 14);
-        cell = Fx.pill(context, context.getColor(R.color.track), 14);
+        thumb = Fx.gradient(context, 12);
+        cell = Fx.pill(context, context.getColor(R.color.track), 12);
+        track = Fx.pill(context, context.getColor(R.color.track), 12);
         setWillNotDraw(false);
 
         items = new TextView[labels.length];
@@ -118,7 +119,13 @@ final class Segments extends ViewGroup {
     @Override
     protected void onDraw(Canvas canvas) {
         int w = cellWidth(getWidth());
-        for (int i = 0; i < items.length; i++) {
+        // one row shares a track, a grid has a cell per choice, as on Windows
+        boolean row = items.length <= columns;
+        if (row) {
+            track.setBounds(0, 0, getWidth(), height);
+            track.draw(canvas);
+        }
+        for (int i = 0; !row && i < items.length; i++) {
             int left = i % columns * (w + gap), top = i / columns * (height + gap);
             cell.setBounds(left, top, left + w, top + height);
             cell.draw(canvas);

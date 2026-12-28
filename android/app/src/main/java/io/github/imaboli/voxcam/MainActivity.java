@@ -158,7 +158,7 @@ public class MainActivity extends Activity {
         computer.setEllipsize(TextUtils.TruncateAt.END);
         add(computerCard, computer, 4);
         computerCard.setOnClickListener(v -> chooseComputer());
-        computerCard.setBackground(Fx.ripple(this, Fx.glass(this, 18), 18));
+        computerCard.setBackground(Fx.ripple(this, Fx.glass(this, 16), 18));
         Fx.bouncy(computerCard);
         add(settings, computerCard, 12);
 
@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
         v.setText(text);
         v.setTextSize(size);
         v.setTextColor(getColor(color));
-        if (bold) v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return v;
     }
 
@@ -257,7 +257,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(Fx.glass(this, 18));
+        card.setBackground(Fx.glass(this, 16));
         return card;
     }
 
@@ -312,7 +312,7 @@ public class MainActivity extends Activity {
             mute.setText(muted ? R.string.unmute : R.string.mute);
             mute.setTextColor(muted ? 0xFF2A0A0A : getColor(R.color.text));
             mute.setBackground(Fx.ripple(this, muted
-                    ? Fx.pill(this, getColor(R.color.red), 26) : Fx.glass(this, 26), 26));
+                    ? Fx.pill(this, getColor(R.color.red), 24) : Fx.glass(this, 24), 24));
         }
         noise.select(connected ? MicService.noise : -1);
         boost.select(connected ? MicService.boost : -1);

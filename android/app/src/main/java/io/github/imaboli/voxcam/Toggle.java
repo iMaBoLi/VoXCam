@@ -21,7 +21,7 @@ final class Toggle extends LinearLayout {
         super(context);
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(Fx.dp(context, 16), Fx.dp(context, 14), Fx.dp(context, 16), Fx.dp(context, 14));
-        setBackground(Fx.ripple(context, Fx.glass(context, 18), 18));
+        setBackground(Fx.ripple(context, Fx.glass(context, 16), 16));
 
         LinearLayout words = new LinearLayout(context);
         words.setOrientation(VERTICAL);

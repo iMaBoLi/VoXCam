@@ -228,7 +228,8 @@ static void text(GpGraphics *g, const wchar_t *s, float size, int bold, ARGB col
     GpStringFormat *format = NULL;
     GpSolidFill *brush = NULL;
     RectF at = { x, y, w, size * 1.6f };
-    if (GdipCreateFontFamilyFromName(L"Segoe UI", NULL, &family))
+    if (GdipCreateFontFamilyFromName(L"Segoe UI Variable Text", NULL, &family) &&    /* Windows 11 */
+        GdipCreateFontFamilyFromName(L"Segoe UI", NULL, &family))
         GdipGetGenericFontFamilySansSerif(&family);
     GdipCreateFont(family, size, bold ? FontStyleBold : FontStyleRegular, UnitPixel, &font);
     GdipCreateStringFormat(StringFormatFlagsNoWrap, 0, &format);
