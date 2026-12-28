@@ -64,6 +64,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getPreferences(MODE_PRIVATE);
+        int bg = Theme.color(this, R.color.bg);
+        getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(bg));
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        if (Theme.light(this)) {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+                    | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -166,7 +174,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < icons.length; i++) {
             mode.item(i).setCompoundDrawablesWithIntrinsicBounds(0, icons[i], 0, 0);
             mode.item(i).setPadding(0, dp(12), 0, dp(8));
-            mode.item(i).getCompoundDrawables()[1].mutate().setTint(getColor(R.color.muted));
+            mode.item(i).getCompoundDrawables()[1].mutate().setTint(Theme.color(this, R.color.muted));
         }
         modeCard = section(R.string.mode, mode);
         add(audio, modeCard, 12);
@@ -213,9 +221,12 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean("autostart", auto.isChecked()).apply();
         });
         add(settings, auto, 12);
+        add(settings, themeChoice(R.string.theme, "light", R.string.dark, R.string.light), 12);
+        add(settings, themeChoice(R.string.color, "accent", R.string.rose, R.string.blue,
+                R.string.green, R.string.purple, R.string.orange), 12);
         Fx.bouncy(mute);
 
-        showTab(0);
+        showTab(saved == null ? 0 : prefs.getInt("tab", 0));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -247,6 +258,7 @@ public class MainActivity extends Activity {
     }
 
     private void showTab(int index) {
+        prefs.edit().putInt("tab", index).apply();
         tabs.select(index);
         for (int i = 0; i < pages.length; i++) {
             pages[i].setVisibility(i == index ? View.VISIBLE : View.GONE);
@@ -271,6 +283,17 @@ public class MainActivity extends Activity {
         }
     }
 
+    private LinearLayout themeChoice(int heading, String key, int... names) {
+        CharSequence[] labels = new CharSequence[names.length];
+        for (int i = 0; i < names.length; i++) labels[i] = getString(names[i]);
+        Segments choice = new Segments(this, names.length, 40, i -> {
+            Theme.prefs(this).edit().putInt(key, i).apply();
+            recreate();
+        }, labels);
+        choice.select(Theme.prefs(this).getInt(key, 0));
+        return section(heading, choice);
+    }
+
     private LinearLayout section(int heading, View content) {
         LinearLayout card = card();
         add(card, label(getString(heading), 11, R.color.muted, true), 0);
@@ -291,7 +314,7 @@ public class MainActivity extends Activity {
         TextView v = new TextView(this);
         v.setText(text);
         v.setTextSize(size);
-        v.setTextColor(getColor(color));
+        v.setTextColor(Theme.color(this, color));
         if (bold) v.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return v;
     }
@@ -340,11 +363,11 @@ public class MainActivity extends Activity {
                 : muted ? R.string.chip_muted : R.string.chip_connected;
         if (badge != shownChip) {
             shownChip = badge;
-            int tone = getColor(!on ? R.color.muted : !connected ? R.color.blue
+            int tone = Theme.color(this, !on ? R.color.muted : !connected ? R.color.blue
                     : muted ? R.color.red : R.color.green);
             chip.setText(getString(badge));
             chip.setTextColor(tone);
-            chip.setBackground(Fx.pill(this, tone & 0x00FFFFFF | 0x22000000, 20));
+            chip.setBackground(Fx.pill(this, tone & Theme.ink(this, 0x00) | 0x22000000, 20));
             chip.setScaleX(1.25f);
             chip.setScaleY(1.25f);
             chip.animate().scaleX(1).scaleY(1).setDuration(350).start();
@@ -353,9 +376,9 @@ public class MainActivity extends Activity {
         if (muteLook != shownMute) {
             shownMute = muteLook;
             mute.setText(muted ? R.string.unmute : R.string.mute);
-            mute.setTextColor(muted ? 0xFF2A0A0A : getColor(R.color.text));
+            mute.setTextColor(muted ? 0xFF2A0A0A : Theme.color(this, R.color.text));
             mute.setBackground(Fx.ripple(this, muted
-                    ? Fx.pill(this, getColor(R.color.red), 24) : Fx.glass(this, 24), 24));
+                    ? Fx.pill(this, Theme.color(this, R.color.red), 24) : Fx.glass(this, 24), 24));
         }
         noise.select(connected ? MicService.noise : -1);
         boost.select(connected ? MicService.boost : -1);
@@ -399,7 +422,7 @@ public class MainActivity extends Activity {
             color = R.color.muted;
         }
         set(title, getString(heading));
-        title.setTextColor(getColor(color));
+        title.setTextColor(Theme.color(this, color));
         String line = getString(text);
         if (connected && MicService.since != 0) {
             long seconds = (SystemClock.elapsedRealtime() - MicService.since) / 1000;

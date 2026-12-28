@@ -49,7 +49,7 @@ final class Sheet {
         TextView v = new TextView(context);
         v.setText(value);
         v.setTextSize(size);
-        v.setTextColor(context.getColor(color));
+        v.setTextColor(Theme.color(context, color));
         return v;
     }
 
@@ -85,8 +85,8 @@ final class Sheet {
         field.setHint(hint);
         field.setText(value);
         field.setSingleLine();
-        field.setTextColor(context.getColor(R.color.text));
-        field.setHintTextColor(context.getColor(R.color.muted));
+        field.setTextColor(Theme.color(context, R.color.text));
+        field.setHintTextColor(Theme.color(context, R.color.muted));
         field.setPadding(Fx.dp(context, 16), Fx.dp(context, 14), Fx.dp(context, 16), Fx.dp(context, 14));
         field.setBackground(Fx.glass(context, 16));
         add(field, 8);
@@ -99,10 +99,10 @@ final class Sheet {
         ScrollView scroll = new ScrollView(context);
         scroll.addView(body);
         GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{context.getColor(R.color.card), context.getColor(R.color.bg)});
+                new int[]{Theme.color(context, R.color.card), Theme.color(context, R.color.bg)});
         float r = Fx.dp(context, 28);
         back.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-        back.setStroke(Fx.dp(context, 1), 0x30FFFFFF);
+        back.setStroke(Fx.dp(context, 1), Theme.ink(context, 0x30));
         scroll.setBackground(back);
         dialog.setContentView(scroll);
 

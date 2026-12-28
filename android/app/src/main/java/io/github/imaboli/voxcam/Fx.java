@@ -26,21 +26,21 @@ final class Fx {
 
     /** A solid card with a hairline border. */
     static GradientDrawable glass(Context c, float radius) {
-        GradientDrawable shape = pill(c, c.getColor(R.color.card), radius);
-        shape.setStroke(dp(c, 1), 0x12FFFFFF);
+        GradientDrawable shape = pill(c, Theme.color(c, R.color.card), radius);
+        shape.setStroke(dp(c, 1), Theme.ink(c, 0x12));
         return shape;
     }
 
     static GradientDrawable gradient(Context c, float radius) {
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{c.getColor(R.color.accent), c.getColor(R.color.accent2)});
+                new int[]{Theme.color(c, R.color.accent), Theme.color(c, R.color.accent2)});
         shape.setCornerRadius(dp(c, radius));
         return shape;
     }
 
     /** A wave from the finger, on top of the content (which may be null). */
     static Drawable ripple(Context c, Drawable content, float radius) {
-        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), content,
+        return new RippleDrawable(ColorStateList.valueOf(Theme.ink(c, 0x40)), content,
                 pill(c, 0xFFFFFFFF, radius));
     }
 

@@ -93,4 +93,13 @@
     <string name="busy_detail">The computer is in use by another phone</string>
     <string name="error_title">Error</string>
     <string name="error_detail">Microphone or network unavailable</string>
+    <string name="theme">THEME</string>
+    <string name="color">COLOR</string>
+    <string name="dark">Dark</string>
+    <string name="light">Light</string>
+    <string name="rose">Rose</string>
+    <string name="blue">Blue</string>
+    <string name="green">Green</string>
+    <string name="purple">Purple</string>
+    <string name="orange">Orange</string>
 </resources>

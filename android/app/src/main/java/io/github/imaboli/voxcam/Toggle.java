@@ -28,13 +28,13 @@ final class Toggle extends LinearLayout {
         TextView name = new TextView(context);
         name.setText(title);
         name.setTextSize(15);
-        name.setTextColor(context.getColor(R.color.text));
+        name.setTextColor(Theme.color(context, R.color.text));
         words.addView(name);
         if (hint != 0) {
             TextView small = new TextView(context);
             small.setText(hint);
             small.setTextSize(12);
-            small.setTextColor(context.getColor(R.color.muted));
+            small.setTextColor(Theme.color(context, R.color.muted));
             words.addView(small);
         }
         addView(words, new LayoutParams(0, -2, 1));
@@ -45,9 +45,9 @@ final class Toggle extends LinearLayout {
             @Override
             protected void onDraw(Canvas c) {
                 float h = getHeight(), w = getWidth();
-                paint.setColor(getContext().getColor(R.color.off));
+                paint.setColor(Theme.color(getContext(), R.color.off));
                 c.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
-                paint.setColor(getContext().getColor(R.color.accent));
+                paint.setColor(Theme.color(getContext(), R.color.accent));
                 paint.setAlpha((int) (255 * Math.max(0, Math.min(1, position))));
                 c.drawRoundRect(0, 0, w, h, h / 2, h / 2, paint);
                 paint.setColor(0xFFFFFFFF);

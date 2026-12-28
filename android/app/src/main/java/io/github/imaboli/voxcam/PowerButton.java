@@ -18,8 +18,8 @@ final class PowerButton extends View {
 
     PowerButton(Context context) {
         super(context);
-        gradient = new LinearGradient(-70, -70, 70, 70, context.getColor(R.color.accent),
-                context.getColor(R.color.accent2), Shader.TileMode.CLAMP);
+        gradient = new LinearGradient(-70, -70, 70, 70, Theme.color(context, R.color.accent),
+                Theme.color(context, R.color.accent2), Shader.TileMode.CLAMP);
         setClickable(true);
         setFocusable(true);
         setContentDescription(context.getString(R.string.power));
@@ -61,24 +61,24 @@ final class PowerButton extends View {
             float angle = (float) (i * Math.PI / 30) + phase * 0.05f;
             float beat = live ? level * (0.6f + 0.4f * (float) Math.sin(i * 1.7f + phase * 3)) : 0;
             float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
-            if (!on) paint.setColor(0x22FFFFFF);
+            if (!on) paint.setColor(Theme.ink(getContext(), 0x22));
             else {
-                paint.setColor(getContext().getColor(muted ? R.color.red
+                paint.setColor(Theme.color(getContext(), muted ? R.color.red
                         : i % 30 < 15 ? R.color.accent : R.color.accent2));
                 paint.setAlpha(muted ? 0x80 : 0xFF);
             }
             c.drawLine(cos * 74, sin * 74, cos * (80 + beat * 9), sin * (80 + beat * 9), paint);
         }
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(getContext().getColor(R.color.card));
+        paint.setColor(Theme.color(getContext(), R.color.card));
         c.drawCircle(0, 0, 66, paint);
-        paint.setColor(getContext().getColor(R.color.off));
+        paint.setColor(Theme.color(getContext(), R.color.off));
         if (on) paint.setShader(gradient);
         c.drawCircle(0, 0, 56, paint);
         paint.setShader(null);
 
         paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(on ? 0xFFFFFFFF : getContext().getColor(R.color.muted));
+        paint.setColor(on ? 0xFFFFFFFF : Theme.color(getContext(), R.color.muted));
         paint.setStrokeWidth(7);
         c.drawArc(-26, -24, 26, 28, -55, 290, false, paint);
         c.drawLine(0, -32, 0, -4, paint);

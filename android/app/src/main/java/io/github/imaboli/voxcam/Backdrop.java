@@ -24,14 +24,14 @@ final class Backdrop extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-        int accent = getContext().getColor(R.color.accent) & 0x00FFFFFF;
+        int accent = Theme.color(getContext(), R.color.accent) & Theme.ink(getContext(), 0x00);
         light.setShader(new RadialGradient(w / 2f, h * 0.22f, w * 0.85f,
                 accent | 0x30000000, accent, Shader.TileMode.CLAMP));
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        c.drawColor(getContext().getColor(R.color.bg));
+        c.drawColor(Theme.color(getContext(), R.color.bg));
         light.setAlpha(200 + (int) (55 * Math.sin(phase)));
         c.drawRect(0, 0, getWidth(), getHeight(), light);
     }

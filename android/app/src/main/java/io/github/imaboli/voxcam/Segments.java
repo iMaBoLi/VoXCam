@@ -30,8 +30,8 @@ final class Segments extends ViewGroup {
         height = Fx.dp(context, heightDp);
         gap = Fx.dp(context, 6);
         thumb = Fx.gradient(context, 12);
-        cell = Fx.pill(context, context.getColor(R.color.track), 12);
-        track = Fx.pill(context, context.getColor(R.color.track), 12);
+        cell = Fx.pill(context, Theme.color(context, R.color.track), 12);
+        track = Fx.pill(context, Theme.color(context, R.color.track), 12);
         setWillNotDraw(false);
 
         items = new TextView[labels.length];
@@ -61,7 +61,7 @@ final class Segments extends ViewGroup {
         boolean jump = selected < 0;
         selected = index;
         for (int i = 0; i < items.length; i++) {
-            int color = i == index ? 0xFFFFFFFF : getContext().getColor(R.color.muted);
+            int color = i == index ? 0xFFFFFFFF : Theme.color(getContext(), R.color.muted);
             items[i].setTextColor(color);
             for (Drawable d : items[i].getCompoundDrawables()) if (d != null) d.setTint(color);
         }

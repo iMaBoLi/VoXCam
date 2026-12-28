@@ -15,14 +15,33 @@
 #define FRAME_MS 16
 
 /* The palette shared with the Android app. */
-#define C_BG     0xFF0A0B10
-#define C_CARD   0xFF14161F
-#define C_TRACK  0xFF0C0D13
-#define C_OFF    0xFF232634
-#define C_TEXT   0xFFF5F6FA
-#define C_MUTED  0xFF8A90A6
-#define C_ACCENT 0xFFFF4D6D
-#define C_ACCENT2 0xFFFFB03A
+static ARGB C_BG, C_CARD, C_TRACK, C_OFF, C_TEXT, C_MUTED, C_ACCENT, C_ACCENT2;
+static int light, accent;
+/* see-through white on the dark theme, black on the light one */
+#define INK(a) ((ARGB)(a) << 24 | (light ? 0u : INK(0x00)u))
+
+static void palette(void) {
+    static const ARGB accents[5][2] = {
+        { 0xFFFF4D6D, 0xFFFFB03A }, { 0xFF3B82F6, 0xFF22D3EE }, { 0xFF10B981, 0xFF84CC16 },
+        { 0xFF8B5CF6, 0xFFEC4899 }, { 0xFFF97316, 0xFFEAB308 } };
+    C_BG = light ? 0xFFF2F3F7 : 0xFF0A0B10;
+    C_CARD = light ? 0xFFFFFFFF : 0xFF14161F;
+    C_TRACK = light ? 0xFFE4E6EE : 0xFF0C0D13;
+    C_OFF = light ? 0xFFD5D8E3 : 0xFF232634;
+    C_TEXT = light ? 0xFF14161F : 0xFFF5F6FA;
+    C_MUTED = light ? 0xFF5F667C : 0xFF8A90A6;
+    C_ACCENT = accents[accent][0];
+    C_ACCENT2 = accents[accent][1];
+}
+
+static void apply_theme(HWND w) {
+    palette();
+    BOOL dark = !light;
+    COLORREF caption = light ? RGB(0xF2, 0xF3, 0xF7) : RGB(0x0A, 0x0B, 0x10);
+    DwmSetWindowAttribute(w, 20 /* dark title bar */, &dark, sizeof dark);
+    DwmSetWindowAttribute(w, 35 /* caption colour, Windows 11 */, &caption, sizeof caption);
+}
+
 #define C_BLUE   0xFF5AC8FA
 #define C_GREEN  0xFF3DDC97
 #define C_AMBER  0xFFFFC857
@@ -34,7 +53,7 @@ static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Image", L
 /* ---- the controls ------------------------------------------------------- */
 
 enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
-enum { UI_STARTUP = 100, UI_CABLE, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD, UI_LINK };          /* settings of this window only */
+enum { UI_STARTUP = 100, UI_CABLE, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD, UI_LINK, UI_THEME, UI_ACCENT };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -70,6 +89,9 @@ static const wchar_t *const link_names[] = { L"Wi-Fi", L"USB cable" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
+static const wchar_t *const theme_names[] = { L"Dark", L"Light" };
+static const wchar_t *const accent_names[] = { L"Rose", L"Blue", L"Green", L"Purple", L"Orange" };
+
 static const Control controls[] = {
     { -1, SEG, UI_LINK, 20, 454, 300, 58, L"CONNECTION", link_names, 2 },     /* on every tab */
     { TAB_AUDIO, SEG, VM_KEY_MODE, 340, 70, 500, 64, L"SEND VOICE TO", mode_names, 3 },
@@ -99,6 +121,8 @@ static const Control controls[] = {
     { TAB_IMAGE, SWITCH, UI_RECORD, 340, 322, 500, 52, L"Record video", record_hint, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
+    { TAB_SETTINGS, SEG, UI_THEME, 340, 190, 500, 64, L"THEME", theme_names, 2 },
+    { TAB_SETTINGS, SEG, UI_ACCENT, 340, 262, 500, 64, L"COLOR", accent_names, 5 },
 };
 #define CONTROLS ((int)(sizeof controls / sizeof *controls))
 
@@ -179,6 +203,8 @@ static int value_of(int key) {
     case VM_KEY_FILTER: return voice_filter;
     case UI_STARTUP: return starts_with_windows;
     case UI_LINK: return usb_mode;
+    case UI_THEME: return light;
+    case UI_ACCENT: return accent;
     case UI_MIRROR: return mirror;
     case UI_COLOR: return color;
     case UI_RECORD: return recording;
@@ -190,7 +216,7 @@ static int value_of(int key) {
 
 static ARGB alpha(ARGB color, float a) {
     a = a < 0 ? 0 : a > 1 ? 1 : a;
-    return (color & 0x00FFFFFF) | (ARGB)((color >> 24) * a) << 24;
+    return (color & INK(0x00)) | (ARGB)((color >> 24) * a) << 24;
 }
 
 static ARGB mix(ARGB a, ARGB b, float t) {
@@ -336,7 +362,7 @@ static void end_button(GpGraphics *g, int id, float radius, GraphicsState state)
         GdipCreatePath(FillModeAlternate, &p);
         round_path(p, r.X, r.Y, r.Width, r.Height, radius);
         GdipSetClipPath(g, p, CombineModeIntersect);
-        fill_circle(g, alpha(0x55FFFFFF, 1 - ripple_t), ripple_x, ripple_y,
+        fill_circle(g, alpha(INK(0x55), 1 - ripple_t), ripple_x, ripple_y,
                     8 + ripple_t * (r.Width + r.Height) * 0.8f);
         GdipDeletePath(p);
     }
@@ -362,7 +388,7 @@ static void draw_control(GpGraphics *g, int n) {
         for (int i = 0; i < c->count; i++) {
             RectF r = rect_of(HIT(n, i));
             state = begin_button(g, HIT(n, i));
-            fill_round(g, alpha(0x18FFFFFF, hovering[HIT(n, i)]), r.X, r.Y, r.Width, r.Height, 10);
+            fill_round(g, alpha(INK(0x18), hovering[HIT(n, i)]), r.X, r.Y, r.Width, r.Height, 10);
             text(g, c->labels[i], 12, i == chosen, i == chosen ? 0xFFFFFFFF : C_MUTED,
                  r.X, r.Y + (r.Height - 17) / 2, r.Width, 1);
             end_button(g, HIT(n, i), 10, state);
@@ -394,7 +420,7 @@ static void draw_control(GpGraphics *g, int n) {
             line(g, C_ACCENT2, 2, x + 31, y + 12, x + 24, y + 18);
         }
     }
-    fill_round(g, alpha(0x0CFFFFFF, hovering[id]), c->x, c->y, c->w, c->h, 15);
+    fill_round(g, alpha(INK(0x0C), hovering[id]), c->x, c->y, c->w, c->h, 15);
     end_button(g, id, 15, state);
 }
 
@@ -407,7 +433,7 @@ static void power_button(GpGraphics *g, int on, int live) {
         float a = i * 3.14159265f / 30 + glow_phase * 0.1f;
         float beat = live ? shown_level * (0.6f + 0.4f * sinf(i * 1.7f + glow_phase * 6)) : 0;
         float from = 76, to = 82 + beat * 16;
-        ARGB color = !on ? 0x22FFFFFF : muted ? alpha(C_RED, 0.5f)
+        ARGB color = !on ? INK(0x22) : muted ? alpha(C_RED, 0.5f)
                    : mix(C_ACCENT, C_ACCENT2, 0.5f + 0.5f * sinf(a));
         line(g, color, 2, cx + cosf(a) * from, cy + sinf(a) * from, cx + cosf(a) * to, cy + sinf(a) * to);
     }
@@ -418,7 +444,7 @@ static void power_button(GpGraphics *g, int on, int live) {
         fill_circle(g, C_OFF, cx, cy, 58);
     }
     GdipDeleteBrush(ring);
-    fill_circle(g, alpha(0x1CFFFFFF, hovering[HIT_POWER]), cx, cy, 58);
+    fill_circle(g, alpha(INK(0x1C), hovering[HIT_POWER]), cx, cy, 58);
     ARGB symbol = on ? 0xFFFFFFFF : C_MUTED;
     arc(g, NULL, symbol, 6, cx, cy + 2, 23, -55, 290);
     line(g, symbol, 6, cx, cy - 28, cx, cy - 4);
@@ -441,7 +467,7 @@ static void paint(GpGraphics *g) {
     text(g, APP_VERSION, 10.5f, 0, C_MUTED, 67, 37, 120, 0);
     const wchar_t *chip = !on ? L"OFF" : !connected ? L"WAITING" : muted ? L"MUTED" : L"CONNECTED";
     ARGB tone = !on ? C_MUTED : !connected ? C_BLUE : muted ? C_RED : C_GREEN;
-    fill_round(g, (tone & 0x00FFFFFF) | 0x22000000, 210, 22, 110, 26, 13);
+    fill_round(g, (tone & INK(0x00)) | 0x22000000, 210, 22, 110, 26, 13);
     fill_circle(g, tone, 225, 35, 4);
     text(g, chip, 10.5f, 1, tone, 232, 27, 84, 1);
 
@@ -480,13 +506,13 @@ static void paint(GpGraphics *g) {
         float h = 3 + history[i] * 46;
         float x = 20 + i * 6.0f, y = 364 - h / 2;
         if (history[i] > 0.02f) GdipFillRectangle(g, wave, x, y, 3.5f, h);
-        else fill_round(g, 0x30FFFFFF, x, y, 3.5f, 3, 1.5f);
+        else fill_round(g, INK(0x30), x, y, 3.5f, 3, 1.5f);
     }
     GdipDeleteBrush(wave);
 
     GraphicsState state = begin_button(g, HIT_MUTE);
     fill_round(g, mix(C_CARD, C_RED, slide_mute), 20, 402, 300, 48, 24);
-    fill_round(g, alpha(0x14FFFFFF, hovering[HIT_MUTE]), 20, 402, 300, 48, 24);
+    fill_round(g, alpha(INK(0x14), hovering[HIT_MUTE]), 20, 402, 300, 48, 24);
     text(g, muted ? L"Unmute   (Ctrl+Alt+M)" : L"Mute   (Ctrl+Alt+M)", 14, 1,
          muted ? 0xFF2A0A0A : C_TEXT, 20, 416, 300, 1);
     end_button(g, HIT_MUTE, 24, state);
@@ -571,7 +597,7 @@ static void paint_menu(GpGraphics *g) {
     GdipGraphicsClear(g, C_CARD);
     GdipFillRectangle(g, accent, 0, 0, menu.width, 3);
     GdipDeleteBrush(accent);
-    stroke_round(g, 0x30FFFFFF, 1, 0.5f, 0.5f, menu.width - 1.0f, menu.height - 1.0f, 12);
+    stroke_round(g, INK(0x30), 1, 0.5f, 0.5f, menu.width - 1.0f, menu.height - 1.0f, 12);
     text(g, menu.title, 11, 1, C_MUTED, 16, 14, menu.width - 32.0f, 0);
     if (menu.hover >= 0)
         gradient_round(g, 6, menu.glide, menu.width - 12.0f, ROW_H - 2, 10);
@@ -582,7 +608,7 @@ static void paint_menu(GpGraphics *g) {
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         float x = 18 * (1 - t) * (1 - t);
         if (!menu.items[i].id) {
-            line(g, alpha(0x28FFFFFF, t), 1, 16, y + SEPARATOR_H / 2.0f, menu.width - 16.0f, y + SEPARATOR_H / 2.0f);
+            line(g, alpha(INK(0x28), t), 1, 16, y + SEPARATOR_H / 2.0f, menu.width - 16.0f, y + SEPARATOR_H / 2.0f);
             continue;
         }
         ARGB color = alpha(menu.hover == i ? 0xFFFFFFFF : C_TEXT, t);
@@ -843,6 +869,8 @@ static void click(int id) {
         else if (c->key == UI_ROTATE) save_dword(L"Turns", turns = (turns + 1) & 3);
         else if (c->key == UI_SNAPSHOT) video_snapshot();
         else if (c->key == UI_VCAM) vcam_begin(window);
+        else if (c->key == UI_THEME) { save_dword(L"Light", light = id % 32); apply_theme(window); }
+        else if (c->key == UI_ACCENT) { save_dword(L"Accent", accent = id % 32); apply_theme(window); }
         else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
         else if (c->key == UI_RECORD) {
             if (recording) {
@@ -1065,10 +1093,9 @@ static int run_ui(HINSTANCE inst, int show) {
     RegisterClassW(&wc);
     HWND w = CreateWindowW(WINDOW_CLASS, L"VoXCam", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                            CW_USEDEFAULT, CW_USEDEFAULT, UI_W, UI_H, NULL, NULL, inst, NULL);
-    BOOL dark = TRUE;
-    COLORREF caption = RGB(0x0A, 0x0B, 0x10);
-    DwmSetWindowAttribute(w, 20 /* dark title bar */, &dark, sizeof dark);
-    DwmSetWindowAttribute(w, 35 /* caption colour, Windows 11 */, &caption, sizeof caption);
+    light = load_dword(L"Light", 0) != 0;
+    accent = load_dword(L"Accent", 0) % 5;
+    apply_theme(w);
     fit(w, (UINT)(scale * 96 + 0.5f));
     ShowWindow(w, show);
     if (!vcam_installed) vcam_begin(w);      /* by itself; Windows asks for permission */

@@ -17,8 +17,8 @@ final class LevelMeter extends View {
 
     LevelMeter(Context context) {
         super(context);
-        gradient = new LinearGradient(0, 0, 288, 288, context.getColor(R.color.accent),
-                context.getColor(R.color.accent2), Shader.TileMode.CLAMP);
+        gradient = new LinearGradient(0, 0, 288, 288, Theme.color(context, R.color.accent),
+                Theme.color(context, R.color.accent2), Shader.TileMode.CLAMP);
     }
 
     /** Called for every animation frame. */
@@ -39,7 +39,7 @@ final class LevelMeter extends View {
         for (int i = 0; i < history.length; i++) {
             boolean sound = history[i] > 0.02f;
             paint.setShader(sound ? gradient : null);
-            paint.setColor(sound ? 0xFFFFFFFF : 0x30FFFFFF);
+            paint.setColor(sound ? 0xFFFFFFFF : Theme.ink(getContext(), 0x30));
             float h = 3 + history[i] * 36;
             float x = i * 6f;
             c.drawRoundRect(x, 20 - h / 2, x + 3.5f, 20 + h / 2, 1.75f, 1.75f, paint);
