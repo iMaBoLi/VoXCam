@@ -1,11 +1,13 @@
 package io.github.imaboli.voxcam;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -26,6 +28,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 /** Records the microphone and sends it to the computer, also with the screen off. */
 public class MicService extends Service {
     private static final String STOP = "stop", MUTE = "mute";
+    static final String TYPES = "types";
     /** Setting changes from the screen or the notification: {Protocol.KEY_*, value}. */
     static final Queue<int[]> commands = new ConcurrentLinkedQueue<>();
 
@@ -36,6 +39,8 @@ public class MicService extends Service {
     static volatile float level;
     static volatile boolean muted;
     static volatile int noise, boost, loss, ambient, filter, mode;
+    /** Every setting by Protocol.KEY_*, for the screen. */
+    static final int[] settings = new int[Protocol.KEYS];
     /** elapsedRealtime when audio first flowed, 0 before that. */
     static volatile long since;
 
@@ -60,6 +65,11 @@ public class MicService extends Service {
             else commands.add(new int[]{Protocol.KEY_MUTE, muted ? 0 : 1});
             return START_NOT_STICKY;
         }
+        if (intent != null && TYPES.equals(intent.getAction())) {
+            if (thread == null) stopSelf();
+            else foreground();     // the camera permission was just granted
+            return START_NOT_STICKY;
+        }
         if (intent == null || thread != null) return START_NOT_STICKY;
         String wanted = intent.getStringExtra("computer");
         String address = intent.getStringExtra("address");
@@ -72,11 +82,8 @@ public class MicService extends Service {
         state = Link.State.SEARCHING;
         computer = wanted;
         failed = false;
-        if (Build.VERSION.SDK_INT >= 30) {
-            startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
-        } else {
-            startForeground(1, notification());
-        }
+        java.util.Arrays.fill(settings, 0);
+        foreground();
 
         wakeLock = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "voxcam:mic");
@@ -91,6 +98,19 @@ public class MicService extends Service {
         thread = new Thread(() -> stream(wanted, address, fixed));
         thread.start();
         return START_NOT_STICKY;
+    }
+
+    /** With the camera type, the computer can turn the camera on while the screen is off. */
+    private void foreground() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA;
+            }
+            startForeground(1, notification(), types);
+        } else {
+            startForeground(1, notification());
+        }
     }
 
     private Notification notification() {
@@ -166,6 +186,7 @@ public class MicService extends Service {
     private void stream(String wanted, String address, boolean fixed) {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO);
         Mic mic = null;
+        CameraStreamer camera = new CameraStreamer(this);
         InetAddress initial = null;
         try {
             if (address != null) initial = InetAddress.getByName(address);
@@ -207,6 +228,10 @@ public class MicService extends Service {
                 filter = link.get(Protocol.KEY_FILTER);
                 mode = link.get(Protocol.KEY_MODE);
                 loss = link.loss();
+                for (int key = 1; key < Protocol.KEYS; key++) settings[key] = link.get(key);
+                boolean reachable = next == Link.State.LIVE || next == Link.State.MUTED
+                        || next == Link.State.NO_OUTPUT;
+                camera.sync(reachable && settings[Protocol.KEY_CAMERA] == 1, link.address(), settings);
                 if (confirmed && mic.clean != (ambient != 0)) {   // ambient removal switched
                     boolean clean = ambient != 0;
                     mic.release();
@@ -226,6 +251,7 @@ public class MicService extends Service {
             failed = true;
         } finally {
             if (mic != null) mic.release();
+            camera.close();
             level = 0;
         }
         if (failed) stopSelf();

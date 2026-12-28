@@ -1,0 +1,211 @@
+/* The camera: JPEG frames arrive over TCP and are shown in their own window.
+   A frame is: length of the JPEG (uint32, little-endian), rotation in quarter
+   turns clockwise (1 byte), the JPEG. Included once by main.c. */
+#define VIDEO_CLASS  L"VoXCamVideo"
+#define WM_APP_FRAME (WM_APP + 3)
+#define VIDEO_MAX    (8 * 1024 * 1024)
+
+static void change(int key, int value);        /* ui.h */
+
+static CRITICAL_SECTION video_lock;     /* guards frame, frame_w, frame_h */
+static uint32_t *frame;
+static int frame_w, frame_h;
+static HWND video_window;
+static volatile LONG frame_posted;
+static volatile LONG mirror, turns, on_top;     /* chosen on the PC */
+
+static void video_clear(void) {
+    EnterCriticalSection(&video_lock);
+    free(frame);
+    frame = NULL;
+    frame_w = frame_h = 0;
+    LeaveCriticalSection(&video_lock);
+}
+
+/* Decodes one JPEG, turns and mirrors it, and makes it the current frame. */
+static void video_decode(const uint8_t *jpeg, int size, int rotation) {
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
+    IStream *stream = NULL;
+    GpBitmap *bitmap = NULL;
+    UINT w = 0, h = 0;
+    if (!memory) return;
+    memcpy(GlobalLock(memory), jpeg, size);
+    GlobalUnlock(memory);
+    if (FAILED(CreateStreamOnHGlobal(memory, TRUE, &stream))) { GlobalFree(memory); return; }
+    if (!GdipCreateBitmapFromStream(stream, &bitmap)) {
+        GdipGetImageWidth((GpImage *)bitmap, &w);
+        GdipGetImageHeight((GpImage *)bitmap, &h);
+        Rect all = { 0, 0, (INT)w, (INT)h };
+        BitmapData data;
+        if (w && h && w <= 4096 && h <= 4096 &&
+            !GdipBitmapLockBits(bitmap, &all, ImageLockModeRead, PixelFormat32bppRGB, &data)) {
+            int q = (rotation + turns) & 3, flip = mirror;
+            int ow = q & 1 ? (int)h : (int)w, oh = q & 1 ? (int)w : (int)h;
+            uint32_t *out = malloc((size_t)ow * oh * 4);
+            for (int y = 0; out && y < oh; y++) {
+                for (int x = 0; x < ow; x++) {
+                    int mx = flip ? ow - 1 - x : x, sx, sy;
+                    if (q == 0) { sx = mx; sy = y; }
+                    else if (q == 1) { sx = y; sy = (int)h - 1 - mx; }
+                    else if (q == 2) { sx = (int)w - 1 - mx; sy = (int)h - 1 - y; }
+                    else { sx = (int)w - 1 - y; sy = mx; }
+                    out[(size_t)y * ow + x] =
+                        ((const uint32_t *)((const uint8_t *)data.Scan0 + (ptrdiff_t)sy * data.Stride))[sx];
+                }
+            }
+            GdipBitmapUnlockBits(bitmap, &data);
+            if (out) {
+                EnterCriticalSection(&video_lock);
+                free(frame);
+                frame = out;
+                frame_w = ow;
+                frame_h = oh;
+                LeaveCriticalSection(&video_lock);
+                if (!InterlockedExchange(&frame_posted, 1))
+                    PostMessageW(video_window, WM_APP_FRAME, 0, 0);
+            }
+        }
+        GdipDisposeImage((GpImage *)bitmap);
+    }
+    IStream_Release(stream);
+}
+
+static int read_all(SOCKET s, void *out, int size) {
+    for (int got = 0; got < size; ) {
+        int n = recv(s, (char *)out + got, size - got, 0);
+        if (n <= 0) return 0;
+        got += n;
+    }
+    return 1;
+}
+
+static SOCKET listen_tcp(int port) {
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    struct sockaddr_in addr = { 0 };
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons((u_short)port);
+    if (bind(s, (struct sockaddr *)&addr, sizeof addr) || listen(s, 4)) {
+        closesocket(s);
+        return INVALID_SOCKET;
+    }
+    return s;
+}
+
+/* Only the phone of the current session (or the USB cable) may send video. */
+static unsigned __stdcall video_thread(void *arg) {
+    SOCKET server = (SOCKET)(UINT_PTR)arg;
+    uint8_t *jpeg = malloc(VIDEO_MAX);
+    while (jpeg) {
+        struct sockaddr_in from;
+        int fromlen = sizeof from;
+        SOCKET s = accept(server, (struct sockaddr *)&from, &fromlen);
+        if (s == INVALID_SOCKET) { Sleep(200); continue; }
+        DWORD timeout = 4000;
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+        uint32_t ip = from.sin_addr.s_addr;
+        while (enabled && extra[VM_KEY_CAMERA] && phone_connected() &&
+               (ip == (uint32_t)owner_ip || ip == htonl(INADDR_LOOPBACK))) {
+            uint8_t head[5];
+            if (!read_all(s, head, 5)) break;
+            uint32_t size = head[0] | head[1] << 8 | head[2] << 16 | (uint32_t)head[3] << 24;
+            if (!size || size > VIDEO_MAX || !read_all(s, jpeg, (int)size)) break;
+            video_decode(jpeg, (int)size, head[4] & 3);
+        }
+        closesocket(s);
+    }
+    return 0;
+}
+
+static void video_paint(HWND w) {
+    PAINTSTRUCT ps;
+    RECT r;
+    HDC dc = BeginPaint(w, &ps);
+    GetClientRect(w, &r);
+    HBRUSH black = (HBRUSH)GetStockObject(BLACK_BRUSH);
+    EnterCriticalSection(&video_lock);
+    if (frame) {
+        float k = (float)r.right / frame_w, ky = (float)r.bottom / frame_h;
+        if (ky < k) k = ky;
+        int dw = (int)(frame_w * k), dh = (int)(frame_h * k);
+        int x = (r.right - dw) / 2, y = (r.bottom - dh) / 2;
+        BITMAPINFO info = { .bmiHeader = { sizeof(BITMAPINFOHEADER), frame_w, -frame_h, 1, 32, BI_RGB } };
+        SetStretchBltMode(dc, HALFTONE);
+        SetBrushOrgEx(dc, 0, 0, NULL);
+        StretchDIBits(dc, x, y, dw, dh, 0, 0, frame_w, frame_h, frame, &info, DIB_RGB_COLORS, SRCCOPY);
+        ExcludeClipRect(dc, x, y, x + dw, y + dh);
+    }
+    LeaveCriticalSection(&video_lock);
+    FillRect(dc, &r, black);
+    EndPaint(w, &ps);
+}
+
+static void video_fullscreen(HWND w) {
+    static WINDOWPLACEMENT before = { .length = sizeof before };
+    LONG style = GetWindowLongW(w, GWL_STYLE);
+    if (style & WS_OVERLAPPEDWINDOW) {
+        MONITORINFO mi = { .cbSize = sizeof mi };
+        GetWindowPlacement(w, &before);
+        GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi);
+        SetWindowLongW(w, GWL_STYLE, style & ~WS_OVERLAPPEDWINDOW);
+        SetWindowPos(w, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top,
+                     mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top,
+                     SWP_FRAMECHANGED);
+    } else {
+        SetWindowLongW(w, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+        SetWindowPlacement(w, &before);
+        SetWindowPos(w, on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                     SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
+    }
+}
+
+static LRESULT CALLBACK video_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+    switch (msg) {
+    case WM_APP_FRAME:
+        InterlockedExchange(&frame_posted, 0);
+        InvalidateRect(w, NULL, FALSE);
+        return 0;
+    case WM_PAINT:
+        video_paint(w);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_SIZE:
+        InvalidateRect(w, NULL, FALSE);
+        return 0;
+    case WM_LBUTTONDBLCLK:
+        video_fullscreen(w);
+        return 0;
+    case WM_KEYDOWN:
+        if (wp == VK_F11 || (wp == VK_ESCAPE && !(GetWindowLongW(w, GWL_STYLE) & WS_OVERLAPPEDWINDOW)))
+            video_fullscreen(w);
+        return 0;
+    case WM_CLOSE:                       /* closing the window turns the camera off */
+        change(VM_KEY_CAMERA, 0);
+        ShowWindow(w, SW_HIDE);
+        return 0;
+    }
+    return DefWindowProcW(w, msg, wp, lp);
+}
+
+static void video_init(HINSTANCE inst) {
+    WNDCLASSW wc = { 0 };
+    wc.style = CS_DBLCLKS;
+    wc.lpfnWndProc = video_proc;
+    wc.hInstance = inst;
+    wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    wc.lpszClassName = VIDEO_CLASS;
+    RegisterClassW(&wc);
+    video_window = CreateWindowW(VIDEO_CLASS, L"VoXCam Camera", WS_OVERLAPPEDWINDOW,
+                                 CW_USEDEFAULT, CW_USEDEFAULT, 960, 580, NULL, NULL, inst, NULL);
+}
+
+/* Called regularly by the UI: shows the window while there is a picture. */
+static void video_sync(void) {
+    int want = enabled && extra[VM_KEY_CAMERA] && phone_connected();
+    if (want && frame && !IsWindowVisible(video_window)) ShowWindow(video_window, SW_SHOWNOACTIVATE);
+    if (!want && (frame || IsWindowVisible(video_window))) {
+        ShowWindow(video_window, SW_HIDE);
+        video_clear();
+    }
+}

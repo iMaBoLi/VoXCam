@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private LevelMeter meter;
     private TextView title, detail, computer, chip, mute;
     private Segments mode, noise, boost, filter;
-    private Toggle ambient;
+    private Toggle ambient, camera;
     private Backdrop backdrop;
     private LinearLayout modeCard, noiseCard, boostCard, filterCard;
     private int shownChip, shownMute = -1;
@@ -106,16 +106,20 @@ public class MainActivity extends Activity {
         mute.setOnClickListener(v -> send(Protocol.KEY_MUTE, MicService.muted ? 0 : 1));
         add(page, mute, 8);
 
-        tabs = new Segments(this, 2, 40, this::showTab,
-                getString(R.string.tab_audio), getString(R.string.tab_settings));
+        tabs = new Segments(this, 3, 40, this::showTab, getString(R.string.tab_audio),
+                getString(R.string.tab_camera), getString(R.string.tab_settings));
         add(page, tabs, 16);
-        pages = new LinearLayout[2];
+        pages = new LinearLayout[3];
         for (int i = 0; i < pages.length; i++) {
             pages[i] = new LinearLayout(this);
             pages[i].setOrientation(LinearLayout.VERTICAL);
             add(page, pages[i], 0);
         }
-        LinearLayout audio = pages[0], settings = pages[1];
+        LinearLayout audio = pages[0], video = pages[1], settings = pages[2];
+
+        camera = new Toggle(this, R.string.camera, R.string.camera_hint);
+        camera.setOnClickListener(v -> toggleCamera());
+        add(video, camera, 12);
 
         mode = new Segments(this, 3, 74, i -> send(Protocol.KEY_MODE, i),
                 getString(R.string.mode_mic), getString(R.string.mode_speakers), getString(R.string.mode_both));
@@ -192,6 +196,14 @@ public class MainActivity extends Activity {
         }
         pages[index].setAlpha(1);
         Fx.appear(pages[index], 0);
+    }
+
+    private void toggleCamera() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA}, 2);
+            return;
+        }
+        send(Protocol.KEY_CAMERA, camera.isChecked() ? 0 : 1);
     }
 
     private String version() {
@@ -293,9 +305,10 @@ public class MainActivity extends Activity {
         mode.select(connected ? MicService.mode : -1);
         filter.select(connected ? MicService.filter : -1);
         ambient.setChecked(connected && MicService.ambient != 0, true);
+        camera.setChecked(connected && MicService.settings[Protocol.KEY_CAMERA] != 0, true);
         // not while they are still fading in
         if (SystemClock.elapsedRealtime() > settled) {
-            for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard}) {
+            for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard, camera}) {
                 v.setAlpha(connected ? 1 : 0.45f);
             }
         }
@@ -427,6 +440,7 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             List<String> ask = new ArrayList<>();
             ask.add(Manifest.permission.RECORD_AUDIO);
+            ask.add(Manifest.permission.CAMERA);
             if (Build.VERSION.SDK_INT >= 33) ask.add(Manifest.permission.POST_NOTIFICATIONS);
             requestPermissions(ask.toArray(new String[0]), 1);
             return;
@@ -436,6 +450,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        if (code == 2) {
+            if (MicService.running
+                    && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                startService(new Intent(this, MicService.class).setAction(MicService.TYPES));
+                send(Protocol.KEY_CAMERA, 1);
+            }
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             start();
         } else {

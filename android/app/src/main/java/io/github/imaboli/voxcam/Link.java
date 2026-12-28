@@ -40,7 +40,7 @@ final class Link implements Closeable {
     // the settings the computer reported, by Protocol.KEY_*
     private final int[] reported = new int[Protocol.KEYS];
     // changes asked for here that the computer has not confirmed yet; -1 = none
-    private final int[] wanted = {-1, -1, -1, -1, -1, -1, -1};
+    private final int[] wanted = new int[Protocol.KEYS];
     private long lastHello, lastSearch, lastStatus;
 
     /**
@@ -53,6 +53,7 @@ final class Link implements Closeable {
         hello = new byte[Protocol.HEADER + Math.min(name.length, 63)];
         Protocol.header(hello, Protocol.HELLO, 0);
         System.arraycopy(name, 0, hello, Protocol.HEADER, hello.length - Protocol.HEADER);
+        java.util.Arrays.fill(this.wanted, -1);
         computer = wanted;
         target = address;
         this.fixed = fixed;
@@ -97,6 +98,9 @@ final class Link implements Closeable {
                 reported[Protocol.KEY_AMBIENT] = in[Protocol.HEADER + 4];
                 reported[Protocol.KEY_FILTER] = in[Protocol.HEADER + 5];
                 reported[Protocol.KEY_MODE] = in[Protocol.HEADER + 6];
+                for (int key = Protocol.KEY_CAMERA; key < Protocol.KEYS; key++) {
+                    reported[key] = in[Protocol.HEADER + key];
+                }
                 for (int key = 1; key < Protocol.KEYS; key++) {
                     if (wanted[key] == reported[key]) wanted[key] = -1;
                 }
@@ -144,6 +148,10 @@ final class Link implements Closeable {
 
     int loss() {
         return loss;
+    }
+
+    InetAddress address() {
+        return target;
     }
 
     String computer() {

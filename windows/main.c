@@ -57,6 +57,13 @@ static volatile LONG loss;              /* lost audio packets, percent */
 static volatile DWORD session_start;
 static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
 static volatile LONG ambient, voice_filter, output_mode;
+/* camera and gain settings, by VM_KEY_*; the camera and torch are never saved */
+static volatile LONG extra[VM_KEYS];
+static const int extra_max[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3 };
+static const int extra_default[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };
+static const wchar_t *const extra_value[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0,
+    L"Facing", 0, L"Zoom", L"Resolution", L"Fps", L"Quality", L"Gain" };
+static volatile LONG owner_ip;          /* of the phone being served */
 static Dsp dsp;                         /* network thread only */
 static wchar_t phone_name[VM_NAME_MAX + 1];
 
@@ -127,6 +134,9 @@ static void apply(int key, int value) {
         output_mode = value;
         save_dword(L"Mode", value);
         InterlockedIncrement(&generation);
+    } else if (key >= VM_KEY_CAMERA && key < VM_KEYS && value >= 0 && value <= extra_max[key]) {
+        extra[key] = value;
+        if (extra_value[key]) save_dword(extra_value[key], value);
     }
 }
 
@@ -428,6 +438,7 @@ static void reply(SOCKET s, const struct sockaddr_in *to, int type, int flags) {
     p[VM_HEADER + 4] = (uint8_t)ambient;
     p[VM_HEADER + 5] = (uint8_t)voice_filter;
     p[VM_HEADER + 6] = (uint8_t)output_mode;
+    for (int key = VM_KEY_CAMERA; key < VM_KEYS; key++) p[VM_HEADER + key] = (uint8_t)extra[key];
     int n = WideCharToMultiByte(CP_UTF8, 0, name, -1, (char *)p + VM_HEADER + VM_STATE,
                                 VM_NAME_MAX * 3, NULL, NULL);
     sendto(s, (char *)p, VM_HEADER + VM_STATE + (n ? n - 1 : 0), 0, (const struct sockaddr *)to, sizeof *to);
@@ -456,11 +467,17 @@ static unsigned __stdcall net_thread(void *arg) {
         }
         if (type == VM_BYE) {
             /* stopped on purpose: the next start is not muted */
-            if (same) { last_seen_tick = 0; peak = 0; muted = 0; }
+            if (same) {
+                last_seen_tick = 0;
+                peak = 0;
+                muted = 0;
+                extra[VM_KEY_CAMERA] = extra[VM_KEY_TORCH] = 0;
+            }
             continue;
         }
         if (!active) {                             /* a new session */
             owner = from;
+            owner_ip = (LONG)from.sin_addr.s_addr;
             have_seq = 0;
             dsp_reset(&dsp);
             received = missed = 0;
@@ -519,6 +536,7 @@ static unsigned __stdcall net_thread(void *arg) {
     return 0;
 }
 
+#include "video.h"
 #include "ui.h"
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
@@ -538,6 +556,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
 
     CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
     InitializeCriticalSection(&lock);
+    InitializeCriticalSection(&video_lock);
     WSAStartup(MAKEWORD(2, 2), &wsa);
     SOCKET s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     struct sockaddr_in addr = { 0 };
@@ -559,11 +578,19 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmd, int show) {
     ambient = load_dword(L"Ambient", 0) != 0;
     voice_filter = load_dword(L"Filter", FX_NONE) % FX_COUNT;
     output_mode = load_dword(L"Mode", VM_MODE_MIC) % (VM_MODE_BOTH + 1);
+    for (int key = VM_KEY_CAMERA; key < VM_KEYS; key++) {
+        int v = extra_value[key] ? (int)load_dword(extra_value[key], extra_default[key]) : 0;
+        extra[key] = v >= 0 && v <= extra_max[key] ? v : extra_default[key];
+    }
     auto_select();
     route_microphone(0);        /* in case the last run ended without giving it back */
 
     for (int i = 0; i < SINKS; i++)
         _beginthreadex(NULL, 0, audio_thread, (void *)(INT_PTR)i, 0, NULL);
+    video_init(inst);
+    SOCKET video = listen_tcp(VM_VIDEO_PORT);
+    if (video != INVALID_SOCKET)
+        _beginthreadex(NULL, 0, video_thread, (void *)(UINT_PTR)video, 0, NULL);
     _beginthreadex(NULL, 0, net_thread, (void *)(UINT_PTR)s, 0, NULL);
     return run_ui(inst, in_tray ? SW_HIDE : show);
 }

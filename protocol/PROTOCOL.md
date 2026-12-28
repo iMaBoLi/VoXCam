@@ -1,6 +1,6 @@
-# Protocol v4 (UDP, port 50005)
+# Protocol v5 (UDP, port 50005)
 
-6-byte header: `'V' 'M'`, version (`4`), type (1 byte), sequence number (uint16, little-endian).
+6-byte header: `'V' 'M'`, version (`5`), type (1 byte), sequence number (uint16, little-endian).
 
 | Type | Direction | Payload |
 |------|-----------|---------|
@@ -12,14 +12,24 @@
 | 6 BYE      | phone → PC | empty; the phone stopped |
 | 7 SET      | phone → PC | key, value |
 
-**State** is 7 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal,
+**State** is 15 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal,
 1 loud, 2 max), lost audio packets in percent, ambient removal (0/1), voice filter (0 none,
 1 deep, 2 thin, 3 chipmunk, 4 monster, 5 robot, 6 radio, 7 echo), output mode (0 microphone,
-1 speakers, 2 both).
+1 speakers, 2 both), then the values of keys `7`–`14`.
 
 **SET keys:** `1` mute (0/1), `2` noise removal, `3` voice boost, `4` ambient removal, `5` voice
 filter, `6` output mode. The phone repeats a SET with every HELLO until STATUS shows the new
-value. The settings live on the PC, so both apps always show the same.
+value. Camera keys: `7` camera (0/1), `8` lens (0 back, 1 front), `9` torch (0/1), `10` zoom
+(1×/2×/4×), `11` resolution (480p/720p/1080p), `12` fps (15/30/60), `13` quality (low/medium/high),
+`14` microphone gain (50/100/150/200 %).
+
+## Video (TCP, port 50006)
+
+While the camera is on, the phone connects and sends frames: JPEG length (uint32, little-endian),
+rotation in clockwise quarter turns (1 byte), the JPEG. The PC accepts only the phone of the
+current session.
+
+The settings live on the PC, so both apps always show the same.
 
 Flags: `1` the PC app is switched on, `2` an output device is open, `4` busy with another phone, `8` muted.
 

@@ -28,8 +28,8 @@
 #define C_AMBER  0xFFFFC857
 #define C_RED    0xFFFF5A5F
 
-enum { TAB_AUDIO, TAB_SETTINGS, TABS };
-static const wchar_t *const tab_names[TABS] = { L"Audio", L"Settings" };
+enum { TAB_AUDIO, TAB_CAMERA, TAB_SETTINGS, TABS };
+static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Settings" };
 
 /* ---- the controls ------------------------------------------------------- */
 
@@ -61,6 +61,8 @@ static const Control controls[] = {
     { TAB_AUDIO, SWITCH, VM_KEY_AMBIENT, 340, 286, 500, 52, L"Remove ambient sound",
       (const wchar_t *const[]){ L"Only the voice close to the phone" }, 1 },
     { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 136, L"VOICE FILTER", filter_names, FX_COUNT },
+    { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
+      (const wchar_t *const[]){ L"Live video from the phone, in its own window" }, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
 };
@@ -143,7 +145,7 @@ static int value_of(int key) {
     case VM_KEY_FILTER: return voice_filter;
     case UI_STARTUP: return starts_with_windows;
     }
-    return 0;
+    return key >= VM_KEY_CAMERA && key < VM_KEYS ? extra[key] : 0;
 }
 
 /* ---- drawing ----------------------------------------------------------- */
@@ -736,6 +738,7 @@ static void tray_menu(void) {
         { 10 + VM_MODE_BOTH, output_mode == VM_MODE_BOTH, L"Both" },
         { 0, 0, NULL },
         { 6, ambient != 0, L"Remove ambient sound" },
+        { 7, extra[VM_KEY_CAMERA] != 0, L"Camera" },
         { 3, autostart_enabled(), L"Start with Windows" },
         { 0, 0, NULL },
         { 4, 0, L"Exit" },
@@ -749,6 +752,7 @@ static void tray_menu(void) {
     else if (chosen == 4) DestroyWindow(window);
     else if (chosen == 5) change(VM_KEY_MUTE, !muted);
     else if (chosen == 6) change(VM_KEY_AMBIENT, !ambient);
+    else if (chosen == 7) change(VM_KEY_CAMERA, !extra[VM_KEY_CAMERA]);
     else if (chosen >= 10) change(VM_KEY_MODE, chosen - 10);
 }
 
@@ -857,6 +861,7 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         }
         if (ticks % 60 == 0) update_tray();
         if (ticks % 30 == 0) sync_microphone();
+        if (ticks % 10 == 0) video_sync();
         if (ticks % 300 == 0) {
             local_addresses(addresses, 128);
             /* at boot the sound system may not be ready yet; also finds a new cable */
