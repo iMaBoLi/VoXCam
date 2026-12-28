@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="gain">MICROPHONE VOLUME</string>
+    <string name="megaphone">Megaphone</string>
+    <string name="cave">Cave</string>
+    <string name="alien">Alien</string>
     <string name="usb">USB cable</string>
     <string name="usb_hint">Needs USB debugging and adb on the computer</string>
     <string name="usb_off_first">Turn VoXCam off to change this</string>

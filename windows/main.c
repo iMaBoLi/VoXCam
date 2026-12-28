@@ -533,6 +533,12 @@ static void handle(const Peer *from, const uint8_t *p, int len) {
     int max = 0;
     memcpy(samples, p + VM_HEADER, sizeof samples);
     dsp_process(&dsp, samples, noise_level, boost_level, ambient, voice_filter);
+    static const float gains[] = { 0.5f, 1, 1.5f, 2 };
+    float gain = gains[extra[VM_KEY_GAIN]];
+    for (int i = 0; gain != 1 && i < VM_SAMPLES; i++) {
+        float x = samples[i] * gain;                   /* louder without hard clipping */
+        samples[i] = (int16_t)(gain > 1 ? 32000 * tanhf(x / 32000) : x);
+    }
     for (int i = 0; i < VM_SAMPLES; i++) {
         int v = samples[i] < 0 ? -samples[i] : samples[i];
         if (v > max) max = v;

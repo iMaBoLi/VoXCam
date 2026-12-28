@@ -48,7 +48,9 @@ static const wchar_t *const mode_names[] = { L"Voice & calls", L"Speakers", L"Bo
 static const wchar_t *const noise_names[] = { L"Off", L"Normal", L"Max" };
 static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
 static const wchar_t *const filter_names[] = {
-    L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo" };
+    L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo",
+    L"Megaphone", L"Cave", L"Alien" };
+static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
@@ -60,6 +62,7 @@ static const Control controls[] = {
     { TAB_AUDIO, SEG, VM_KEY_BOOST, 594, 214, 246, 64, L"VOICE BOOST", boost_names, 3 },
     { TAB_AUDIO, SWITCH, VM_KEY_AMBIENT, 340, 286, 500, 52, L"Remove ambient sound",
       (const wchar_t *const[]){ L"Only the voice close to the phone" }, 1 },
+    { TAB_AUDIO, SEG, VM_KEY_GAIN, 340, 346, 500, 64, L"MICROPHONE VOLUME", gain_names, 4 },
     { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 136, L"VOICE FILTER", filter_names, FX_COUNT },
     { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
       (const wchar_t *const[]){ L"Live video from the phone, in its own window" }, 1 },

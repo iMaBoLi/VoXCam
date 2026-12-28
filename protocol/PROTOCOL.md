@@ -14,7 +14,7 @@
 
 **State** is 15 bytes: flags, noise removal (0 off, 1 normal, 2 max), voice boost (0 normal,
 1 loud, 2 max), lost audio packets in percent, ambient removal (0/1), voice filter (0 none,
-1 deep, 2 thin, 3 chipmunk, 4 monster, 5 robot, 6 radio, 7 echo), output mode (0 microphone,
+1 deep, 2 thin, 3 chipmunk, 4 monster, 5 robot, 6 radio, 7 echo, 8 megaphone, 9 cave, 10 alien), output mode (0 microphone,
 1 speakers, 2 both), then the values of keys `7`–`14`.
 
 **SET keys:** `1` mute (0/1), `2` noise removal, `3` voice boost, `4` ambient removal, `5` voice

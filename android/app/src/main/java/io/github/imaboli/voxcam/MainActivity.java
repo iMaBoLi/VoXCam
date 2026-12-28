@@ -33,10 +33,10 @@ public class MainActivity extends Activity {
     private PowerButton power;
     private LevelMeter meter;
     private TextView title, detail, computer, chip, mute;
-    private Segments mode, noise, boost, filter;
+    private Segments mode, noise, boost, filter, gain;
     private Toggle ambient, camera;
     private Backdrop backdrop;
-    private LinearLayout modeCard, noiseCard, boostCard, filterCard;
+    private LinearLayout modeCard, noiseCard, boostCard, filterCard, gainCard;
     private int shownChip, shownMute = -1;
     private Segments tabs;
     private LinearLayout[] pages;
@@ -143,8 +143,12 @@ public class MainActivity extends Activity {
                 getString(R.string.normal), getString(R.string.loud), getString(R.string.max));
         boostCard = section(R.string.boost, boost);
         add(audio, boostCard, 12);
+        gain = new Segments(this, 4, 40, i -> send(Protocol.KEY_GAIN, i), "50%", "100%", "150%", "200%");
+        gainCard = section(R.string.gain, gain);
+        add(audio, gainCard, 12);
         int[] filterNames = {R.string.natural, R.string.deep, R.string.thin, R.string.chipmunk,
-                R.string.monster, R.string.robot, R.string.radio, R.string.echo};
+                R.string.monster, R.string.robot, R.string.radio, R.string.echo,
+                R.string.megaphone, R.string.cave, R.string.alien};
         CharSequence[] filters = new CharSequence[filterNames.length];
         for (int i = 0; i < filterNames.length; i++) filters[i] = getString(filterNames[i]);
         filter = new Segments(this, 4, 40, i -> send(Protocol.KEY_FILTER, i), filters);
@@ -318,11 +322,12 @@ public class MainActivity extends Activity {
         boost.select(connected ? MicService.boost : -1);
         mode.select(connected ? MicService.mode : -1);
         filter.select(connected ? MicService.filter : -1);
+        gain.select(connected ? MicService.settings[Protocol.KEY_GAIN] : -1);
         ambient.setChecked(connected && MicService.ambient != 0, true);
         camera.setChecked(connected && MicService.settings[Protocol.KEY_CAMERA] != 0, true);
         // not while they are still fading in
         if (SystemClock.elapsedRealtime() > settled) {
-            for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard, camera}) {
+            for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard, camera, gainCard}) {
                 v.setAlpha(connected ? 1 : 0.45f);
             }
         }
