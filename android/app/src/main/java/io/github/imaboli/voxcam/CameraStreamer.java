@@ -24,6 +24,7 @@ import android.view.OrientationEventListener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -35,8 +36,8 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Camera frames to the computer as JPEG over TCP. A slow network drops frames
- * instead of adding delay. Use sync() and close() from one thread.
+ * Camera frames to the computer as JPEG over TCP. Only the newest picture is encoded,
+ * and at most two are on the way, so a slow network drops frames instead of adding delay. Use sync() and close() from one thread.
  */
 final class CameraStreamer {
     private static final int[] HEIGHTS = {480, 720, 1080};
@@ -104,7 +105,7 @@ final class CameraStreamer {
         private final int[] settings;
         private final HandlerThread thread = new HandlerThread("voxcam:camera");
         private final Handler handler;
-        private final BlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(1);
+        private final BlockingQueue<Raw> queue = new ArrayBlockingQueue<>(1);   // the newest only
         private final Thread sender;
         // the camera thread only, from here on
         private CameraDevice device;
@@ -205,6 +206,9 @@ final class CameraStreamer {
                     }
                 }
                 if (best != null) request.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, best);
+                // stabilisation holds frames back
+                request.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
                 device.createCaptureSession(Collections.singletonList(reader.getSurface()),
                         new CameraCaptureSession.StateCallback() {
                             @Override
@@ -266,39 +270,55 @@ final class CameraStreamer {
 
         private void frame(ImageReader from) {
             try (Image image = from.acquireLatestImage()) {
-                if (image == null || closed || queue.remainingCapacity() == 0) return;
+                if (image == null || closed) return;
                 long now = SystemClock.elapsedRealtime();
                 long step = 1000 / RATES[settings[Protocol.KEY_FPS]];
                 if (now < nextFrame - step / 4) return;
                 nextFrame = Math.max(nextFrame + step, now);
 
-                int w = image.getWidth(), h = image.getHeight();
-                ByteArrayOutputStream out = new ByteArrayOutputStream(w * h / 4);
-                out.write(new byte[5], 0, 5);
-                new YuvImage(nv21(image), ImageFormat.NV21, w, h, null)
-                        .compressToJpeg(new Rect(0, 0, w, h), QUALITY[settings[Protocol.KEY_QUALITY]], out);
-                byte[] packet = out.toByteArray();
-                int length = packet.length - 5;
-                for (int i = 0; i < 4; i++) packet[i] = (byte) (length >> 8 * i);
                 Integer sensor = info.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 int held = settings[Protocol.KEY_FACING] == 1 ? 360 - tilt : tilt;
-                packet[4] = (byte) ((sensor + held) % 360 / 90);
-                queue.offer(packet);
+                Raw raw = new Raw(nv21(image), image.getWidth(), image.getHeight(),
+                        (sensor + held) % 360 / 90);
+                queue.poll();           // an older one that was not sent is stale
+                queue.offer(raw);
             } catch (RuntimeException e) {
                 failed = true;
             }
+        }
+
+        private byte[] encode(Raw raw) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream(raw.width * raw.height / 4);
+            out.write(new byte[5], 0, 5);
+            new YuvImage(raw.pixels, ImageFormat.NV21, raw.width, raw.height, null).compressToJpeg(
+                    new Rect(0, 0, raw.width, raw.height), QUALITY[settings[Protocol.KEY_QUALITY]], out);
+            byte[] packet = out.toByteArray();
+            int length = packet.length - 5;
+            for (int i = 0; i < 4; i++) packet[i] = (byte) (length >> 8 * i);
+            packet[4] = (byte) raw.turns;
+            return packet;
         }
 
         private void send(InetAddress computer) {
             try (Socket socket = new Socket()) {
                 socket.setTcpNoDelay(true);
                 socket.connect(new InetSocketAddress(computer, Protocol.VIDEO_PORT), 2000);
+                socket.setSoTimeout(3000);
                 OutputStream out = socket.getOutputStream();
+                InputStream in = socket.getInputStream();
+                int onTheWay = 0;
                 while (!closed) {
-                    byte[] packet = queue.poll(200, TimeUnit.MILLISECONDS);
-                    if (packet != null) out.write(packet);
+                    // the computer answers one byte per frame it has shown
+                    while (onTheWay > 0 && (onTheWay >= 2 || in.available() > 0)) {
+                        if (in.read() < 0) throw new IOException("closed");
+                        onTheWay--;
+                    }
+                    Raw raw = queue.poll(200, TimeUnit.MILLISECONDS);
+                    if (raw == null) continue;
+                    out.write(encode(raw));
+                    onTheWay++;
                 }
-            } catch (IOException | InterruptedException e) {
+            } catch (IOException | InterruptedException | RuntimeException e) {
                 failed = true;
             }
         }
@@ -311,6 +331,19 @@ final class CameraStreamer {
             });
             thread.quitSafely();
             sender.interrupt();
+        }
+    }
+
+    /** One picture from the camera, waiting to be encoded. */
+    private static final class Raw {
+        final byte[] pixels;
+        final int width, height, turns;
+
+        Raw(byte[] pixels, int width, int height, int turns) {
+            this.pixels = pixels;
+            this.width = width;
+            this.height = height;
+            this.turns = turns;
         }
     }
 
@@ -327,10 +360,18 @@ final class CameraStreamer {
         ByteBuffer u = planes[1].getBuffer(), v = planes[2].getBuffer();
         int stride = planes[2].getRowStride(), step = planes[2].getPixelStride();
         int at = w * h;
+        // Usually the chroma is already interleaved as V,U: copy whole rows.
+        boolean interleaved = step == 2 && planes[1].getRowStride() == stride;
         for (int row = 0; row < h / 2; row++) {
+            if (interleaved) {
+                v.position(row * stride);
+                v.get(out, at, w - 1);
+                out[at + w - 1] = u.get(row * stride + w - 2);
+                at += w;
+                continue;
+            }
             for (int col = 0; col < w / 2; col++) {
-                int i = row * stride + col * step;
-                out[at++] = v.get(i);
+                out[at++] = v.get(row * stride + col * step);
                 out[at++] = u.get(row * planes[1].getRowStride() + col * planes[1].getPixelStride());
             }
         }

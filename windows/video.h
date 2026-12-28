@@ -65,6 +65,11 @@ static void video_decode(const uint8_t *jpeg, int size, int rotation) {
             int ow = q & 1 ? (int)h : (int)w, oh = q & 1 ? (int)w : (int)h;
             uint32_t *out = malloc((size_t)ow * oh * 4);
             for (int y = 0; out && y < oh; y++) {
+                if (!q && !flip) {           /* unchanged: whole rows at once */
+                    memcpy(out + (size_t)y * ow, (const uint8_t *)data.Scan0 + (ptrdiff_t)y * data.Stride,
+                           (size_t)ow * 4);
+                    continue;
+                }
                 for (int x = 0; x < ow; x++) {
                     int mx = flip ? ow - 1 - x : x, sx, sy;
                     if (q == 0) { sx = mx; sy = y; }
@@ -129,6 +134,8 @@ static unsigned __stdcall video_thread(void *arg) {
         if (s == INVALID_SOCKET) { Sleep(200); continue; }
         DWORD timeout = 4000;
         setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout, sizeof timeout);
+        BOOL now = TRUE;
+        setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (const char *)&now, sizeof now);
         uint32_t ip = from.sin_addr.s_addr;
         while (enabled && extra[VM_KEY_CAMERA] && phone_connected() &&
                (ip == (uint32_t)owner_ip || ip == htonl(INADDR_LOOPBACK))) {
@@ -137,6 +144,8 @@ static unsigned __stdcall video_thread(void *arg) {
             uint32_t size = head[0] | head[1] << 8 | head[2] << 16 | (uint32_t)head[3] << 24;
             if (!size || size > VIDEO_MAX || !read_all(s, jpeg, (int)size)) break;
             video_decode(jpeg, (int)size, head[4] & 3);
+            /* one byte back per frame: the phone never queues more than two */
+            if (send(s, "k", 1, 0) != 1) break;
         }
         closesocket(s);
     }
@@ -156,8 +165,7 @@ static void video_paint(HWND w) {
         int dw = (int)(frame_w * k), dh = (int)(frame_h * k);
         int x = (r.right - dw) / 2, y = (r.bottom - dh) / 2;
         BITMAPINFO info = { .bmiHeader = { sizeof(BITMAPINFOHEADER), frame_w, -frame_h, 1, 32, BI_RGB } };
-        SetStretchBltMode(dc, HALFTONE);
-        SetBrushOrgEx(dc, 0, 0, NULL);
+        SetStretchBltMode(dc, COLORONCOLOR);  /* HALFTONE is too slow for live video */
         StretchDIBits(dc, x, y, dw, dh, 0, 0, frame_w, frame_h, frame, &info, DIB_RGB_COLORS, SRCCOPY);
         ExcludeClipRect(dc, x, y, x + dw, y + dh);
     }
@@ -190,6 +198,7 @@ static LRESULT CALLBACK video_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_APP_FRAME:
         InterlockedExchange(&frame_posted, 0);
         InvalidateRect(w, NULL, FALSE);
+        UpdateWindow(w);                 /* show it now, not when the queue is empty */
         return 0;
     case WM_PAINT:
         video_paint(w);

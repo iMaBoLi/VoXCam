@@ -22,6 +22,7 @@
 #include <functiondiscoverykeys_devpkey.h>
 #include <endpointvolume.h>
 #include <process.h>
+#include <stdio.h>
 #include <math.h>
 #include <wchar.h>
 #include "jitter.h"

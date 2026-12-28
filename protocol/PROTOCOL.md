@@ -33,7 +33,7 @@ TCP, each after its length (uint16, little-endian). The PC accepts this only fro
 
 While the camera is on, the phone connects and sends frames: JPEG length (uint32, little-endian),
 rotation in clockwise quarter turns (1 byte), the JPEG. The PC accepts only the phone of the
-current session.
+current session and answers one byte per frame; the phone keeps at most two frames unanswered.
 
 The settings live on the PC, so both apps always show the same.
 
