@@ -5,7 +5,7 @@
      Camera app needs.
    Included once by video.h. */
 #include "mfcam/shared.h"
-#define VCAM_VERSION 4          /* raise to make the app install again */
+#define VCAM_VERSION 5          /* raise to make the app install again */
 typedef struct {
     DWORD max_size;
     int width, height, stride, format, resize, mirror, timeout;
@@ -160,7 +160,7 @@ static int vcam_install(HWND owner) {
         SHGetFolderPathW(NULL, CSIDL_COMMON_APPDATA, NULL, 0, data))
         return 0;
     static const wchar_t *const names[] = {
-        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF4.dll" };
+        L"UnityCaptureFilter32.dll", L"UnityCaptureFilter64.dll", L"VoXCamMF5.dll" };
     for (int i = 0; i < 3; i++) {
         swprintf(path[i], MAX_PATH + 32, L"%ls%ls", temp, names[i]);
         if (!vcam_extract(101 + i, path[i])) return 0;
@@ -174,7 +174,7 @@ static int vcam_install(HWND owner) {
              L" & icacls \"%ls\\VoXCam\" /grant \"*S-1-1-0:(OI)(CI)M\""
              L" & regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter32.dll\" \"/i:UnityCaptureName=VoXCam\""
              L" && regsvr32 /s \"%ls\\VoXCam\\UnityCaptureFilter64.dll\" \"/i:UnityCaptureName=VoXCam\""
-             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF4.dll\"\"",
+             L" && regsvr32 /s \"%ls\\VoXCam\\VoXCamMF5.dll\"\"",
              files, files, path[0], files, path[1], files, path[2], files, data, data, data,
              files, files, files);
     SHELLEXECUTEINFOW run = { .cbSize = sizeof run, .fMask = SEE_MASK_NOCLOSEPROCESS, .hwnd = owner,

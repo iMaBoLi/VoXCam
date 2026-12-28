@@ -13,6 +13,8 @@
 #include <sddl.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <wchar.h>
 #include "shared.h"
@@ -51,6 +53,35 @@ typedef struct {
 } ControlVtbl;
 struct Control { const ControlVtbl *v; };
 
+/* IMFSampleAllocatorControl (not in MinGW's headers): the camera service hands over
+   the allocator whose pictures its recorder can use. */
+DEFINE_GUID(IID_AllocatorControl, 0xda62b958, 0x3a38, 0x4a97, 0xbd, 0x27, 0x14, 0x9c, 0x64, 0x0c, 0x07, 0x71);
+typedef struct Allocation Allocation;
+typedef struct {
+    HRESULT (STDMETHODCALLTYPE *QueryInterface)(Allocation *, REFIID, void **);
+    ULONG (STDMETHODCALLTYPE *AddRef)(Allocation *);
+    ULONG (STDMETHODCALLTYPE *Release)(Allocation *);
+    HRESULT (STDMETHODCALLTYPE *SetDefaultAllocator)(Allocation *, DWORD, IUnknown *);
+    HRESULT (STDMETHODCALLTYPE *GetAllocatorUsage)(Allocation *, DWORD, DWORD *, int *);
+} AllocationVtbl;
+struct Allocation { const AllocationVtbl *v; };
+
+/* Which interfaces were asked for and are missing: ProgramData\VoXCam\log.txt */
+static void log_missing(const char *where, REFIID i) {
+    char path[MAX_PATH + 32], line[96];
+    DWORD n = GetEnvironmentVariableA("ProgramData", path, MAX_PATH), done;
+    if (!n || n >= MAX_PATH) return;
+    strcat(path, "\\VoXCam\\log.txt");
+    HANDLE f = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, 0, NULL);
+    if (f == INVALID_HANDLE_VALUE) return;
+    int length = snprintf(line, sizeof line,
+                          "%s {%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}\r\n", where,
+                          (unsigned long)i->Data1, i->Data2, i->Data3, i->Data4[0], i->Data4[1], i->Data4[2],
+                          i->Data4[3], i->Data4[4], i->Data4[5], i->Data4[6], i->Data4[7]);
+    if (GetFileSize(f, NULL) < 65536) WriteFile(f, line, (DWORD)length, &done, NULL);
+    CloseHandle(f);
+}
+
 /* IMFMediaStream2 = IMFMediaStream and two methods. */
 typedef struct {
     IMFMediaStreamVtbl base;
@@ -63,6 +94,9 @@ typedef struct {
     IMFMediaSourceEx source;            /* first: the object's identity */
     IMFGetService service;
     Control control;
+    Allocation allocation;
+    IMFVideoSampleAllocator *allocator;
+    int allocating;                     /* the allocator is initialized */
     IMFMediaStream stream;
     volatile LONG refs;
     CRITICAL_SECTION lock;
@@ -141,7 +175,12 @@ static HRESULT make_sample(Camera *c, IUnknown *token, IMFSample **out) {
     BYTE *data;
     LONG pitch;
     DWORD length = 0;
-    HRESULT hr = MFCreate2DMediaBuffer(c->width, c->height, MFVideoFormat_NV12.Data1, FALSE, &buffer);
+    HRESULT hr = S_OK;
+    if (c->allocating && SUCCEEDED(IMFVideoSampleAllocator_AllocateSample(c->allocator, &sample))) {
+        hr = IMFSample_GetBufferByIndex(sample, 0, &buffer);
+    } else {
+        hr = MFCreate2DMediaBuffer(c->width, c->height, MFVideoFormat_NV12.Data1, FALSE, &buffer);
+    }
     if (SUCCEEDED(hr)) hr = IMFMediaBuffer_QueryInterface(buffer, &IID_IMF2DBuffer, (void **)&flat);
     if (SUCCEEDED(hr)) hr = IMF2DBuffer_Lock2D(flat, &data, &pitch);
     if (SUCCEEDED(hr)) {
@@ -150,8 +189,10 @@ static HRESULT make_sample(Camera *c, IUnknown *token, IMFSample **out) {
         hr = IMF2DBuffer_GetContiguousLength(flat, &length);
     }
     if (SUCCEEDED(hr)) hr = IMFMediaBuffer_SetCurrentLength(buffer, length);
-    if (SUCCEEDED(hr)) hr = MFCreateSample(&sample);
-    if (SUCCEEDED(hr)) hr = IMFSample_AddBuffer(sample, buffer);
+    if (SUCCEEDED(hr) && !sample) {
+        hr = MFCreateSample(&sample);
+        if (SUCCEEDED(hr)) hr = IMFSample_AddBuffer(sample, buffer);
+    }
     if (SUCCEEDED(hr)) {
         IMFSample_SetSampleTime(sample, MFGetSystemTime());
         IMFSample_SetSampleDuration(sample, 10000000 / c->fps);
@@ -173,7 +214,8 @@ static HRESULT camera_query(Camera *c, REFIID iid, void **out) {
         *out = &c->source;
     else if (IsEqualIID(iid, &IID_IMFGetService)) *out = &c->service;
     else if (IsEqualIID(iid, &IID_Control)) *out = &c->control;
-    else { *out = NULL; return E_NOINTERFACE; }
+    else if (IsEqualIID(iid, &IID_AllocatorControl)) *out = &c->allocation;
+    else { log_missing("source", iid); *out = NULL; return E_NOINTERFACE; }
     InterlockedIncrement(&c->refs);
     return S_OK;
 }
@@ -189,6 +231,7 @@ static ULONG camera_drop(Camera *c) {
     if (c->descriptor) IMFStreamDescriptor_Release(c->descriptor);
     if (c->attributes) IMFAttributes_Release(c->attributes);
     if (c->stream_attributes) IMFAttributes_Release(c->stream_attributes);
+    if (c->allocator) IMFVideoSampleAllocator_Release(c->allocator);
     if (c->frame) UnmapViewOfFile(c->frame);
     if (c->mapping) CloseHandle(c->mapping);
     free(c->picture);
@@ -275,6 +318,10 @@ static HRESULT STDMETHODCALLTYPE source_start(IMFMediaSourceEx *This, IMFPresent
                 c->fps = (UINT32)((size >> 32) / (UINT32)size);
         }
         IMFPresentationDescriptor_SelectStream(c->presentation, 0);
+        if (c->allocator && type) {
+            IMFVideoSampleAllocator_UninitializeSampleAllocator(c->allocator);
+            c->allocating = SUCCEEDED(IMFVideoSampleAllocator_InitializeSampleAllocator(c->allocator, 10, type));
+        }
         IMFMediaEventQueue_QueueEventParamUnk(c->events, c->announced ? MEUpdatedStream : MENewStream,
                                               &GUID_NULL, S_OK, (IUnknown *)&c->stream);
         c->announced = 1;
@@ -302,6 +349,8 @@ static HRESULT STDMETHODCALLTYPE source_stop(IMFMediaSourceEx *This) {
     HRESULT hr = c->shut ? MF_E_SHUTDOWN : S_OK;
     if (SUCCEEDED(hr)) {
         c->state = STOPPED;
+        if (c->allocator) IMFVideoSampleAllocator_UninitializeSampleAllocator(c->allocator);
+        c->allocating = 0;
         IMFMediaEventQueue_QueueEventParamVar(c->stream_events, MEStreamStopped, &GUID_NULL, S_OK, NULL);
         IMFMediaEventQueue_QueueEventParamVar(c->events, MESourceStopped, &GUID_NULL, S_OK, NULL);
     }
@@ -340,9 +389,12 @@ static HRESULT STDMETHODCALLTYPE source_stream_attributes(IMFMediaSourceEx *This
     return id ? MF_E_INVALIDSTREAMNUMBER : give(SELF->stream_attributes, out);
 }
 static HRESULT STDMETHODCALLTYPE source_d3d(IMFMediaSourceEx *This, IUnknown *manager) {
-    (void)This;
-    (void)manager;      /* pictures are made in ordinary memory */
-    return S_OK;
+    Camera *c = FROM(This, source);
+    EnterCriticalSection(&c->lock);
+    HRESULT hr = c->allocator && manager
+                     ? IMFVideoSampleAllocator_SetDirectXManager(c->allocator, manager) : S_OK;
+    LeaveCriticalSection(&c->lock);
+    return hr;
 }
 
 static IMFMediaSourceExVtbl source_vtbl = {
@@ -358,8 +410,8 @@ static ULONG STDMETHODCALLTYPE service_add(IMFGetService *This) { return camera_
 static ULONG STDMETHODCALLTYPE service_release(IMFGetService *This) { return camera_drop(SELF); }
 static HRESULT STDMETHODCALLTYPE service_get(IMFGetService *This, REFGUID service, REFIID iid, void **out) {
     (void)This;
-    (void)service;
-    (void)iid;
+    log_missing("service", service);
+    log_missing("service-iid", iid);
     *out = NULL;
     return MF_E_UNSUPPORTED_SERVICE;
 }
@@ -379,6 +431,32 @@ static const ControlVtbl control_vtbl = { control_query, control_add, control_re
                                           control_none, control_none, control_none };
 #undef SELF
 
+#define SELF FROM(This, allocation)
+static HRESULT STDMETHODCALLTYPE alloc_query(Allocation *This, REFIID iid, void **out) { return camera_query(SELF, iid, out); }
+static ULONG STDMETHODCALLTYPE alloc_add(Allocation *This) { return camera_add(SELF); }
+static ULONG STDMETHODCALLTYPE alloc_release(Allocation *This) { return camera_drop(SELF); }
+static HRESULT STDMETHODCALLTYPE alloc_set(Allocation *This, DWORD id, IUnknown *allocator) {
+    Camera *c = SELF;
+    if (id) return MF_E_INVALIDSTREAMNUMBER;
+    if (!allocator) return E_POINTER;
+    EnterCriticalSection(&c->lock);
+    if (c->allocator) IMFVideoSampleAllocator_Release(c->allocator);
+    c->allocator = NULL;
+    c->allocating = 0;
+    HRESULT hr = IUnknown_QueryInterface(allocator, &IID_IMFVideoSampleAllocator, (void **)&c->allocator);
+    LeaveCriticalSection(&c->lock);
+    return hr;
+}
+static HRESULT STDMETHODCALLTYPE alloc_usage(Allocation *This, DWORD id, DWORD *input, int *usage) {
+    (void)This;
+    if (!input || !usage) return E_POINTER;
+    *input = id;
+    *usage = 0;                 /* MFSampleAllocatorUsage_UsesProvidedAllocator */
+    return S_OK;
+}
+static const AllocationVtbl allocation_vtbl = { alloc_query, alloc_add, alloc_release, alloc_set, alloc_usage };
+#undef SELF
+
 /* -------------------------------------------------------------- the stream */
 
 #define SELF FROM(This, stream)
@@ -389,6 +467,7 @@ static HRESULT STDMETHODCALLTYPE stream_query(IMFMediaStream *This, REFIID iid, 
         camera_add(SELF);
         return S_OK;
     }
+    log_missing("stream", iid);
     *out = NULL;
     return E_NOINTERFACE;
 }
@@ -530,6 +609,7 @@ static HRESULT camera_create(IMFAttributes *from, Camera **out) {
     c->source.lpVtbl = &source_vtbl;
     c->service.lpVtbl = &service_vtbl;
     c->control.v = &control_vtbl;
+    c->allocation.v = &allocation_vtbl;
     c->stream.lpVtbl = &stream_vtbl.base;
     c->refs = 1;
     c->width = sizes[0].w;
