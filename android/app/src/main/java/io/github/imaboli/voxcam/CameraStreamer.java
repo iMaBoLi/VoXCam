@@ -30,14 +30,19 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.ByteBuffer;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 /**
  * Camera frames to the computer as JPEG over TCP. Only the newest picture is encoded,
- * and at most two are on the way, so a slow network drops frames instead of adding delay. Use sync() and close() from one thread.
+ * and only a few are on the way, so a slow network drops frames instead of adding delay. Use sync() and close() from one thread.
  */
 final class CameraStreamer {
     private static final int[] HEIGHTS = {360, 480, 720, 1080, 1440, 2160};
@@ -47,6 +52,9 @@ final class CameraStreamer {
     private static final int[] BALANCE = {CaptureRequest.CONTROL_AWB_MODE_AUTO,
             CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT,
             CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT};
+
+    private static final int WORKERS =
+            Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() - 2));
 
     private final Context context;
     private final OrientationEventListener orientation;
@@ -300,6 +308,8 @@ final class CameraStreamer {
         }
 
         private void send(InetAddress computer) {
+            ExecutorService encoders = Executors.newFixedThreadPool(WORKERS);
+            ArrayDeque<Future<byte[]>> encoding = new ArrayDeque<>();   // oldest first
             try (Socket socket = new Socket()) {
                 socket.setTcpNoDelay(true);
                 socket.connect(new InetSocketAddress(computer, Protocol.VIDEO_PORT), 2000);
@@ -309,17 +319,24 @@ final class CameraStreamer {
                 int onTheWay = 0;
                 while (!closed) {
                     // the computer answers one byte per frame it has shown
-                    while (onTheWay > 0 && (onTheWay >= 2 || in.available() > 0)) {
+                    while (onTheWay > 0 && (onTheWay >= 4 || in.available() > 0)) {
                         if (in.read() < 0) throw new IOException("closed");
                         onTheWay--;
                     }
-                    Raw raw = queue.poll(200, TimeUnit.MILLISECONDS);
-                    if (raw == null) continue;
-                    out.write(encode(raw));
-                    onTheWay++;
+                    if (encoding.size() < WORKERS) {
+                        Raw raw = queue.poll(encoding.isEmpty() ? 200 : 2, TimeUnit.MILLISECONDS);
+                        if (raw != null) encoding.add(encoders.submit(() -> encode(raw)));
+                    }
+                    while (!encoding.isEmpty()
+                            && (encoding.peek().isDone() || encoding.size() >= WORKERS)) {
+                        out.write(encoding.poll().get());
+                        onTheWay++;
+                    }
                 }
-            } catch (IOException | InterruptedException | RuntimeException e) {
+            } catch (IOException | InterruptedException | ExecutionException | RuntimeException e) {
                 failed = true;
+            } finally {
+                encoders.shutdownNow();
             }
         }
 

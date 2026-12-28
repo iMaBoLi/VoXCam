@@ -55,15 +55,17 @@ static void video_clear(void) {
 }
 
 /* Decodes one JPEG, turns and mirrors it, and makes it the current frame. */
-static void video_decode(const uint8_t *jpeg, int size, int rotation) {
+static uint32_t *video_decode(const uint8_t *jpeg, int size, int rotation, int *out_w, int *out_h,
+                              int *changed) {
     HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, size);
     IStream *stream = NULL;
     GpBitmap *bitmap = NULL;
     UINT w = 0, h = 0;
-    if (!memory) return;
+    uint32_t *result = NULL;
+    if (!memory) return NULL;
     memcpy(GlobalLock(memory), jpeg, size);
     GlobalUnlock(memory);
-    if (FAILED(CreateStreamOnHGlobal(memory, TRUE, &stream))) { GlobalFree(memory); return; }
+    if (FAILED(CreateStreamOnHGlobal(memory, TRUE, &stream))) { GlobalFree(memory); return NULL; }
     if (!GdipCreateBitmapFromStream(stream, &bitmap)) {
         GdipGetImageWidth((GpImage *)bitmap, &w);
         GdipGetImageHeight((GpImage *)bitmap, &h);
@@ -94,21 +96,51 @@ static void video_decode(const uint8_t *jpeg, int size, int rotation) {
             if (out) {
                 int kind = color;
                 video_color(out, (size_t)ow * oh, kind);
-                /* the phone's own JPEG will do when nothing was changed */
-                record_frame(out, ow, oh, q || flip || kind ? NULL : jpeg, size);
-                InterlockedIncrement(&frames_shown);
-                vcam_send(out, ow, oh);
-                EnterCriticalSection(&video_lock);
-                free(frame);
-                frame = out;
-                frame_w = ow;
-                frame_h = oh;
-                LeaveCriticalSection(&video_lock);
+                *changed = q || flip || kind;
+                *out_w = ow;
+                *out_h = oh;
+                result = out;
             }
         }
         GdipDisposeImage((GpImage *)bitmap);
     }
     IStream_Release(stream);
+    return result;
+}
+
+#define DECODERS 4
+typedef struct {
+    uint8_t *jpeg;
+    int size, rotation;
+    HANDLE full, empty, turn;           /* turn: this one may show its picture */
+} Slot;
+static Slot slots[DECODERS];
+
+/* Frames are dealt round the slots, so showing them in slot order keeps them in order. */
+static unsigned __stdcall decode_thread(void *arg) {
+    int i = (int)(INT_PTR)arg;
+    Slot *slot = &slots[i];
+    for (;;) {
+        WaitForSingleObject(slot->full, INFINITE);
+        int w = 0, h = 0, changed = 0;
+        uint32_t *out = video_decode(slot->jpeg, slot->size, slot->rotation, &w, &h, &changed);
+        WaitForSingleObject(slot->turn, INFINITE);
+        if (out) {
+            /* the phone's own JPEG will do when nothing was changed */
+            record_frame(out, w, h, changed ? NULL : slot->jpeg, slot->size);
+            InterlockedIncrement(&frames_shown);
+            vcam_send(out, w, h);
+            EnterCriticalSection(&video_lock);
+            free(frame);
+            frame = out;
+            frame_w = w;
+            frame_h = h;
+            LeaveCriticalSection(&video_lock);
+        }
+        SetEvent(slots[(i + 1) % DECODERS].turn);
+        SetEvent(slot->empty);
+    }
+    return 0;
 }
 
 static int read_all(SOCKET s, void *out, int size) {
@@ -135,8 +167,16 @@ static SOCKET listen_tcp(int port) {
 /* Only the phone of the current session (or the USB cable) may send video. */
 static unsigned __stdcall video_thread(void *arg) {
     SOCKET server = (SOCKET)(UINT_PTR)arg;
-    uint8_t *jpeg = malloc(VIDEO_MAX);
-    while (jpeg) {
+    int next = 0;
+    for (int i = 0; i < DECODERS; i++) {
+        slots[i].jpeg = malloc(VIDEO_MAX);
+        slots[i].full = CreateEventW(NULL, FALSE, FALSE, NULL);
+        slots[i].empty = CreateEventW(NULL, FALSE, TRUE, NULL);
+        slots[i].turn = CreateEventW(NULL, FALSE, i == 0, NULL);
+        if (!slots[i].jpeg) return 0;
+        _beginthreadex(NULL, 0, decode_thread, (void *)(INT_PTR)i, 0, NULL);
+    }
+    for (;;) {
         struct sockaddr_in from;
         int fromlen = sizeof from;
         SOCKET s = accept(server, (struct sockaddr *)&from, &fromlen);
@@ -151,9 +191,15 @@ static unsigned __stdcall video_thread(void *arg) {
             uint8_t head[5];
             if (!read_all(s, head, 5)) break;
             uint32_t size = head[0] | head[1] << 8 | head[2] << 16 | (uint32_t)head[3] << 24;
-            if (!size || size > VIDEO_MAX || !read_all(s, jpeg, (int)size)) break;
-            video_decode(jpeg, (int)size, head[4] & 3);
-            /* one byte back per frame: the phone never queues more than two */
+            if (!size || size > VIDEO_MAX) break;
+            Slot *slot = &slots[next];
+            WaitForSingleObject(slot->empty, INFINITE);
+            if (!read_all(s, slot->jpeg, (int)size)) { SetEvent(slot->empty); break; }
+            slot->size = (int)size;
+            slot->rotation = head[4] & 3;
+            SetEvent(slot->full);
+            next = (next + 1) % DECODERS;
+            /* one byte back per frame: the phone never queues more than a few */
             if (send(s, "k", 1, 0) != 1) break;
         }
         closesocket(s);
