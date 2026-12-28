@@ -131,10 +131,12 @@ public class MainActivity extends Activity {
         zoom = new Segments(this, 3, 40, i -> send(Protocol.KEY_ZOOM, i), "1×", "2×", "4×");
         zoomCard = section(R.string.zoom, zoom);
         add(video, zoomCard, 12);
-        resolution = new Segments(this, 3, 40, i -> send(Protocol.KEY_RES, i), "480p", "720p", "1080p");
+        resolution = new Segments(this, 3, 40, i -> send(Protocol.KEY_RES, i),
+                "360p", "480p", "720p", "1080p", "1440p", "4K");
         resolutionCard = section(R.string.resolution, resolution);
         add(video, resolutionCard, 12);
-        fps = new Segments(this, 3, 40, i -> send(Protocol.KEY_FPS, i), "15", "30", "60");
+        fps = new Segments(this, 3, 40, i -> send(Protocol.KEY_FPS, i),
+                "15", "24", "30", "60", "90", "120");
         fpsCard = section(R.string.fps, fps);
         add(video, fpsCard, 12);
         quality = new Segments(this, 3, 40, i -> send(Protocol.KEY_QUALITY, i),

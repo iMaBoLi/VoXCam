@@ -40,8 +40,8 @@ import java.util.concurrent.TimeUnit;
  * and at most two are on the way, so a slow network drops frames instead of adding delay. Use sync() and close() from one thread.
  */
 final class CameraStreamer {
-    private static final int[] HEIGHTS = {480, 720, 1080};
-    private static final int[] RATES = {15, 30, 60};
+    private static final int[] HEIGHTS = {360, 480, 720, 1080, 1440, 2160};
+    private static final int[] RATES = {15, 24, 30, 60, 90, 120};
     private static final int[] QUALITY = {45, 70, 88};
 
     private static final int[] BALANCE = {CaptureRequest.CONTROL_AWB_MODE_AUTO,

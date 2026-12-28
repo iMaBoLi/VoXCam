@@ -61,10 +61,10 @@ static volatile LONG noise_level = DSP_MAX, boost_level = DSP_LOUDEST;
 static volatile LONG ambient, voice_filter, output_mode;
 /* camera and gain settings, by VM_KEY_*; the camera and torch are never saved */
 static volatile LONG extra[VM_KEYS];
-static const int extra_max[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2, 3, 4, 4 };
-static const int extra_default[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 0 };
+static const int extra_max[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 2, 5, 5, 2, 3, 4, 4 };
+static const int extra_default[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 1, 1, 2, 0 };
 static const wchar_t *const extra_value[VM_KEYS] = { 0, 0, 0, 0, 0, 0, 0, 0,
-    L"Facing", 0, L"Zoom", L"Resolution", L"Fps", L"Quality", L"Gain",
+    L"Facing", 0, L"Zoom", L"Resolution2", L"Fps2", L"Quality", L"Gain",
     L"Exposure", L"WhiteBalance" };
 static volatile LONG owner_ip;          /* of the phone being served */
 static Dsp dsp;                         /* network thread only */

@@ -54,8 +54,8 @@ static const wchar_t *const filter_names[] = {
 static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
 static const wchar_t *const facing_names[] = { L"Back", L"Front" };
 static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
-static const wchar_t *const res_names[] = { L"480p", L"720p HD", L"1080p FHD" };
-static const wchar_t *const fps_names[] = { L"15 fps", L"30 fps", L"60 fps" };
+static const wchar_t *const res_names[] = { L"360p", L"480p", L"720p", L"1080p", L"1440p", L"4K" };
+static const wchar_t *const fps_names[] = { L"15", L"24", L"30", L"60", L"90", L"120" };
 static const wchar_t *const quality_names[] = { L"Low", L"Medium", L"High" };
 static const wchar_t *const exposure_names[] = { L"−2", L"−1", L"0", L"+1", L"+2" };
 static const wchar_t *const wb_names[] = { L"Auto", L"Warm", L"Neon", L"Sun", L"Cloudy" };
@@ -85,12 +85,12 @@ static const Control controls[] = {
     { TAB_CAMERA, SEG, VM_KEY_ZOOM, 594, 130, 246, 64, L"ZOOM", zoom_names, 3 },
     { TAB_CAMERA, SEG, VM_KEY_TORCH, 340, 202, 246, 64, L"TORCH", off_on, 2 },
     { TAB_CAMERA, SEG, UI_MIRROR, 594, 202, 246, 64, L"MIRROR", off_on, 2 },
-    { TAB_CAMERA, SEG, VM_KEY_RES, 340, 274, 500, 64, L"RESOLUTION", res_names, 3 },
-    { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 346, 246, 64, L"FRAME RATE", fps_names, 3 },
-    { TAB_CAMERA, SEG, VM_KEY_QUALITY, 594, 346, 246, 64, L"QUALITY", quality_names, 3 },
+    { TAB_CAMERA, SEG, VM_KEY_RES, 340, 274, 500, 64, L"RESOLUTION", res_names, 6 },
+    { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 346, 500, 64, L"FRAME RATE  ·  as far as the phone camera can", fps_names, 6 },
+    { TAB_CAMERA, SEG, VM_KEY_QUALITY, 340, 418, 500, 64, L"QUALITY", quality_names, 3 },
     { TAB_IMAGE, BUTTON, UI_ROTATE, 340, 382, 246, 52, L"Rotate", rotate_hint, 1 },
     { TAB_IMAGE, BUTTON, UI_SNAPSHOT, 594, 382, 246, 52, L"Snapshot", snapshot_hint, 1 },
-    { TAB_CAMERA, BUTTON, UI_VCAM, 340, 478, 500, 52, L"Virtual camera", vcam_hint, 1 },
+    { TAB_CAMERA, BUTTON, UI_VCAM, 340, 490, 500, 52, L"Virtual camera", vcam_hint, 1 },
     { TAB_IMAGE, SEG, VM_KEY_EXPOSURE, 340, 70, 500, 64, L"BRIGHTNESS", exposure_names, 5 },
     { TAB_IMAGE, SEG, VM_KEY_WB, 340, 142, 500, 64, L"WHITE BALANCE", wb_names, 5 },
     { TAB_IMAGE, GRID, UI_COLOR, 340, 214, 500, 100, L"COLOR FILTER", color_names, 8 },

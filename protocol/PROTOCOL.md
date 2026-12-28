@@ -20,7 +20,7 @@
 **SET keys:** `1` mute (0/1), `2` noise removal, `3` voice boost, `4` ambient removal, `5` voice
 filter, `6` output mode. The phone repeats a SET with every HELLO until STATUS shows the new
 value. Camera keys: `7` camera (0/1), `8` lens (0 back, 1 front), `9` torch (0/1), `10` zoom
-(1×/2×/4×), `11` resolution (480p/720p/1080p), `12` fps (15/30/60), `13` quality (low/medium/high),
+(1×/2×/4×), `11` resolution (360p/480p/720p/1080p/1440p/4K), `12` fps (15/24/30/60/90/120), `13` quality (low/medium/high),
 `14` microphone gain (50/100/150/200 %), `15` brightness
 (0–4 for −2…+2), `16` white balance (auto, warm, fluorescent, daylight, cloudy).
 
