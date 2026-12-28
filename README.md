@@ -56,7 +56,7 @@ flowchart LR
 Optional: to use the phone as a **microphone** in calls, install [VB-CABLE](https://vb-audio.com/Cable/) (run as administrator, then restart). Hearing the phone on the speakers needs nothing.
 
 ### 🎥 Camera in Telegram, Zoom, …
-1. In the Windows app, open the **Camera** tab and press **Virtual camera** (asks for administrator, once).
+1. The camera installs itself the first time the Windows app runs: accept the administrator prompt.
 2. Turn the camera on.
 3. Restart the other app and choose **VoXCam** as its camera.
 

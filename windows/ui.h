@@ -65,7 +65,7 @@ static const wchar_t *const record_hint[] = { L"Video only, saved as AVI in Pict
 static const wchar_t *const off_on[] = { L"Off", L"On" };
 static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
 static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
-static const wchar_t *const vcam_hint[] = { L"Click once to install (asks for administrator)" };
+static const wchar_t *const vcam_hint[] = { L"Installs by itself; click here to try again" };
 static const wchar_t *const link_names[] = { L"Wi-Fi", L"USB cable" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
@@ -809,6 +809,25 @@ static void tray_menu(void) {
     else if (chosen >= 10) change(VM_KEY_MODE, chosen - 10);
 }
 
+static volatile LONG vcam_busy;
+
+/* Installs the virtual camera without freezing the window. */
+static unsigned __stdcall vcam_setup(void *owner) {
+    CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (vcam_install(owner)) {
+        vcam_installed = 1;
+        save_dword(L"VirtualCamera", 1);
+    }
+    CoUninitialize();
+    vcam_busy = 0;
+    return 0;
+}
+
+static void vcam_begin(HWND owner) {
+    if (!InterlockedExchange(&vcam_busy, 1))
+        CloseHandle((HANDLE)_beginthreadex(NULL, 0, vcam_setup, owner, 0, NULL));
+}
+
 static void click(int id) {
     if (id == HIT_POWER) toggle_power();
     else if (id == HIT_MUTE) change(VM_KEY_MUTE, !muted);
@@ -822,12 +841,7 @@ static void click(int id) {
         else if (c->key == UI_MIRROR) save_dword(L"Mirror", mirror = id % 32);
         else if (c->key == UI_ROTATE) save_dword(L"Turns", turns = (turns + 1) & 3);
         else if (c->key == UI_SNAPSHOT) video_snapshot();
-        else if (c->key == UI_VCAM) {
-            if (vcam_install(window)) {
-                vcam_installed = 1;
-                save_dword(L"VirtualCamera", 1);
-            }
-        }
+        else if (c->key == UI_VCAM) vcam_begin(window);
         else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
         else if (c->key == UI_RECORD) {
             if (recording) {
@@ -1056,6 +1070,7 @@ static int run_ui(HINSTANCE inst, int show) {
     DwmSetWindowAttribute(w, 35 /* caption colour, Windows 11 */, &caption, sizeof caption);
     fit(w, (UINT)(scale * 96 + 0.5f));
     ShowWindow(w, show);
+    if (!vcam_installed) vcam_begin(w);      /* by itself; Windows asks for permission */
 
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {
         TranslateMessage(&msg);
