@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/banner.svg" alt="VoXCam" width="800"></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.0.3-ff4d6d" alt="version 1.0.3">
+<img src="https://img.shields.io/badge/version-1.0.4-ff4d6d" alt="version 1.0.4">
 <img src="https://img.shields.io/badge/Android-6%2B-3ddc84" alt="Android 6+">
 <img src="https://img.shields.io/badge/Windows-10%2F11-0078d4" alt="Windows 10/11">
 <img src="https://img.shields.io/badge/Wi--Fi%20%7C%20USB-ffb03a" alt="Wi-Fi or USB">

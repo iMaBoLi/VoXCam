@@ -3,7 +3,7 @@
    Left: power, status and mute. Right: tabs of controls described by one table. */
 #define WINDOW_CLASS L"VoXCam"
 #define MENU_CLASS   L"VoXCamMenu"
-#define APP_VERSION  L"v1.0.3"
+#define APP_VERSION  L"v1.0.4"
 #define WM_APP_SHOW  (WM_APP + 1)
 #define WM_APP_TRAY  (WM_APP + 2)
 #define UI_W 860
