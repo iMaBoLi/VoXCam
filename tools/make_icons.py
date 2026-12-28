@@ -8,9 +8,27 @@ RES = ROOT / "android/app/src/main/res"
 CORAL, AMBER = (255, 77, 109), (255, 176, 58)
 
 # 108x108 canvas (the Android adaptive icon grid): a camera lens between sound waves.
-STROKE = 5
-RING, LENS, GLINT = 17, 8, 2.6                  # radii around the centre
-BARS = [(22, 5), (28.5, 12), (79.5, 12), (86, 5)]   # x, half height
+STROKE = 4
+CY = 47                                         # centre of the mark
+# The name, drawn as strokes so both apps need no font: letters 7 wide, 10 high.
+LETTERS = [
+    [(0, 0), (3.5, 10), (7, 0)],                                   # V
+    [(1.5, 4), (4.5, 4), (6, 6), (6, 8), (4.5, 10), (1.5, 10), (0, 8), (0, 6), (1.5, 4)],   # o
+    [(0, 0), (7, 10)], [(7, 0), (0, 10)],                          # X
+    [(7, 1.5), (5, 0), (2, 0), (0, 2), (0, 8), (2, 10), (5, 10), (7, 8.5)],                 # C
+    [(6, 4), (6, 10)], [(6, 6), (4.5, 4), (1.5, 4), (0, 6), (0, 8), (1.5, 10), (4.5, 10), (6, 8)],  # a
+    [(0, 10), (0, 4)], [(0, 6), (1.5, 4), (3, 4.5), (3.5, 6), (3.5, 10)], [(3.5, 6), (5, 4), (6.5, 4.5), (7, 6), (7, 10)],  # m
+]
+OFFSETS = [0, 9, 17, 17, 26, 35, 35, 44, 44, 44]
+SCALE = 0.95
+RING, LENS, GLINT = 13, 6, 2                    # radii around the centre
+BARS = [(28, 4), (34, 9), (74, 9), (80, 4)]     # x, half height
+
+
+def name_lines():
+    left = 54 - (44 + 7) * SCALE / 2
+    return [[(round(left + (o + x) * SCALE, 2), round(67 + y * SCALE, 2)) for x, y in line]
+            for line, o in zip(LETTERS, OFFSETS)]
 
 
 def render(size, rounded=True):
@@ -32,11 +50,15 @@ def render(size, rounded=True):
     def circle(x, y, r, **kw):
         d.ellipse((*p(x - r, y - r), *p(x + r, y + r)), **kw)
 
-    circle(54, 54, RING + STROKE / 2, outline="white", width=int(w))
-    circle(54, 54, LENS, fill="white")
-    circle(58.5, 49.5, GLINT, fill=AMBER)
+    circle(54, CY, RING + STROKE / 2, outline="white", width=int(w))
+    circle(54, CY, LENS, fill="white")
+    circle(57, CY - 3, GLINT, fill=AMBER)
     for x, half in BARS:
-        d.rounded_rectangle((*p(x - 2, 54 - half), *p(x + 2, 54 + half)), radius=2 * k, fill="white")
+        d.rounded_rectangle((*p(x - 2, CY - half), *p(x + 2, CY + half)), radius=2 * k, fill="white")
+    for line in name_lines():
+        d.line([p(*point) for point in line], fill="white", width=int(2.2 * k), joint="curve")
+        for x, y in line:
+            circle(x, y, 1.1, fill="white")
 
     if rounded:
         mask = Image.new("L", (n, n), 0)
@@ -50,11 +72,13 @@ def disc(x, y, r):
 
 
 def vector_paths(color):
-    bars = "".join(f"M{x},{54 - half}L{x},{54 + half}" for x, half in BARS)
+    bars = "".join(f"M{x},{CY - half}L{x},{CY + half}" for x, half in BARS)
+    name = "".join("M" + "L".join(f"{x},{y}" for x, y in line) for line in name_lines())
     return "\n".join([
-        f'    <path android:strokeColor="{color}" android:strokeWidth="{STROKE}" android:pathData="{disc(54, 54, RING)}" />',
-        f'    <path android:fillColor="{color}" android:pathData="{disc(54, 54, LENS)}" />',
+        f'    <path android:strokeColor="{color}" android:strokeWidth="{STROKE}" android:pathData="{disc(54, CY, RING)}" />',
+        f'    <path android:fillColor="{color}" android:pathData="{disc(54, CY, LENS)}" />',
         f'    <path android:strokeColor="{color}" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="{bars}" />',
+        f'    <path android:strokeColor="{color}" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{name}" />',
     ])
 
 
