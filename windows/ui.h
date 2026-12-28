@@ -49,7 +49,8 @@ static const wchar_t *const noise_names[] = { L"Off", L"Normal", L"Max" };
 static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
 static const wchar_t *const filter_names[] = {
     L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo",
-    L"Megaphone", L"Cave", L"Alien" };
+    L"Megaphone", L"Cave", L"Alien",
+    L"Helium", L"Giant", L"Underwater", L"Tremolo" };
 static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
 static const wchar_t *const facing_names[] = { L"Back", L"Front" };
 static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
@@ -58,7 +59,8 @@ static const wchar_t *const fps_names[] = { L"15 fps", L"30 fps", L"60 fps" };
 static const wchar_t *const quality_names[] = { L"Low", L"Medium", L"High" };
 static const wchar_t *const exposure_names[] = { L"−2", L"−1", L"0", L"+1", L"+2" };
 static const wchar_t *const wb_names[] = { L"Auto", L"Warm", L"Neon", L"Sun", L"Cloudy" };
-static const wchar_t *const color_names[] = { L"Normal", L"Mono", L"Sepia", L"Negative" };
+static const wchar_t *const color_names[] = {
+    L"Normal", L"Mono", L"Sepia", L"Negative", L"Warm", L"Cool", L"Vivid", L"Vintage" };
 static const wchar_t *const record_hint[] = { L"Video only, saved as AVI in Pictures\\VoXCam" };
 static const wchar_t *const off_on[] = { L"Off", L"On" };
 static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
@@ -86,13 +88,13 @@ static const Control controls[] = {
     { TAB_CAMERA, SEG, VM_KEY_RES, 340, 274, 500, 64, L"RESOLUTION", res_names, 3 },
     { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 346, 246, 64, L"FRAME RATE", fps_names, 3 },
     { TAB_CAMERA, SEG, VM_KEY_QUALITY, 594, 346, 246, 64, L"QUALITY", quality_names, 3 },
-    { TAB_CAMERA, BUTTON, UI_ROTATE, 340, 418, 246, 52, L"Rotate", rotate_hint, 1 },
-    { TAB_CAMERA, BUTTON, UI_SNAPSHOT, 594, 418, 246, 52, L"Snapshot", snapshot_hint, 1 },
+    { TAB_IMAGE, BUTTON, UI_ROTATE, 340, 382, 246, 52, L"Rotate", rotate_hint, 1 },
+    { TAB_IMAGE, BUTTON, UI_SNAPSHOT, 594, 382, 246, 52, L"Snapshot", snapshot_hint, 1 },
     { TAB_CAMERA, BUTTON, UI_VCAM, 340, 478, 500, 52, L"Virtual camera", vcam_hint, 1 },
     { TAB_IMAGE, SEG, VM_KEY_EXPOSURE, 340, 70, 500, 64, L"BRIGHTNESS", exposure_names, 5 },
     { TAB_IMAGE, SEG, VM_KEY_WB, 340, 142, 500, 64, L"WHITE BALANCE", wb_names, 5 },
-    { TAB_IMAGE, SEG, UI_COLOR, 340, 214, 500, 64, L"COLOR FILTER", color_names, 4 },
-    { TAB_IMAGE, SWITCH, UI_RECORD, 340, 286, 500, 52, L"Record video", record_hint, 1 },
+    { TAB_IMAGE, GRID, UI_COLOR, 340, 214, 500, 100, L"COLOR FILTER", color_names, 8 },
+    { TAB_IMAGE, SWITCH, UI_RECORD, 340, 322, 500, 52, L"Record video", record_hint, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_USB, 340, 190, 500, 52, L"USB cable", cable_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
@@ -160,8 +162,8 @@ static RectF rect_of(int id) {
         return box(c->x + 8 + i * w, c->y + 26, w, c->h - 32);
     }
     if (c->kind == GRID) {
-        float w = (c->w - 28) / 4;
-        return box(c->x + 8 + (i % 4) * (w + 4), c->y + 28 + (i / 4) * 34.0f, w, 30);
+        float w = (c->w - 32) / 5;
+        return box(c->x + 8 + (i % 5) * (w + 4), c->y + 28 + (i / 5) * 34.0f, w, 30);
     }
     return box(c->x, c->y, c->w, c->h);
 }
@@ -852,8 +854,8 @@ static void slide_controls(float speed) {
         const Control *c = &controls[n];
         if (c->kind == BUTTON || c->kind == DEVICE) continue;
         int v = value_of(c->key);
-        approach(&slide_x[n], (float)(c->kind == GRID ? v % 4 : v), speed);
-        approach(&slide_y[n], (float)(c->kind == GRID ? v / 4 : 0), speed);
+        approach(&slide_x[n], (float)(c->kind == GRID ? v % 5 : v), speed);
+        approach(&slide_y[n], (float)(c->kind == GRID ? v / 5 : 0), speed);
     }
 }
 

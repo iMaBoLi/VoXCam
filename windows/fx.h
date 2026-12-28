@@ -14,7 +14,8 @@
 #define FX_ECHO 10560               /* 220 ms */
 
 enum { FX_NONE, FX_DEEP, FX_THIN, FX_CHIPMUNK, FX_MONSTER, FX_ROBOT, FX_RADIO, FX_ECHOES,
-       FX_MEGAPHONE, FX_CAVE, FX_ALIEN, FX_COUNT };
+       FX_MEGAPHONE, FX_CAVE, FX_ALIEN,
+       FX_HELIUM, FX_GIANT, FX_WATER, FX_TREMOLO, FX_COUNT };
 
 typedef struct { float b0, b1, b2, a1, a2, z1, z2; } Biquad;
 
@@ -153,11 +154,11 @@ static void fx_vocode(Fx *x, float *samples, float ratio, int robot) {
 
 /* n must be a multiple of FX_HOP. */
 static void fx_process(Fx *x, float *samples, int n, int filter) {
-    static const float ratio[FX_COUNT] = { 1, 0.78f, 1.3f, 1.7f, 0.62f, 1, 1, 1, 1, 1, 1 };
+    static const float ratio[FX_COUNT] = { 1, 0.78f, 1.3f, 1.7f, 0.62f, 1, 1, 1, 1, 1, 1, 2.0f, 0.5f, 1, 1 };
     if (filter < 0 || filter >= FX_COUNT) filter = FX_NONE;
     if (filter != x->filter) fx_reset(x, filter);
     if (filter == FX_NONE) return;
-    if (filter <= FX_ROBOT) {
+    if (filter <= FX_ROBOT || filter == FX_HELIUM || filter == FX_GIANT) {
         for (int i = 0; i < n; i += FX_HOP) fx_vocode(x, samples + i, ratio[filter], filter == FX_ROBOT);
         return;
     }
@@ -175,6 +176,14 @@ static void fx_process(Fx *x, float *samples, int n, int filter) {
             x->carrier += 2 * 3.14159265f * 90 / 48000;
             if (x->carrier > 2 * 3.14159265f) x->carrier -= 2 * 3.14159265f;
             s = s * 0.3f + s * sinf(x->carrier) * 0.9f;
+        } else if (filter == FX_WATER) {            /* muffled and wobbling */
+            x->carrier += 2 * 3.14159265f * 7 / 48000;
+            if (x->carrier > 2 * 3.14159265f) x->carrier -= 2 * 3.14159265f;
+            s = fx_biquad(&x->low2, fx_biquad(&x->low1, s)) * (0.8f + 0.4f * sinf(x->carrier));
+        } else if (filter == FX_TREMOLO) {
+            x->carrier += 2 * 3.14159265f * 9 / 48000;
+            if (x->carrier > 2 * 3.14159265f) x->carrier -= 2 * 3.14159265f;
+            s *= 0.6f + 0.4f * sinf(x->carrier);
         } else if (filter == FX_CAVE) {             /* a long, repeating echo */
             float delayed = x->echo[x->echo_at];
             x->echo[x->echo_at] = fx_biquad(&x->low1, s + delayed * 0.65f);

@@ -17,11 +17,24 @@ static const GUID jpeg_encoder =
 #include "record.h"
 #include "vcam.h"
 
-/* Black and white, sepia or negative. */
+/* The colour filters, in the order of color_names (ui.h). */
+static int clip(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
+
 static void video_color(uint32_t *p, size_t n, int kind) {
     for (size_t i = 0; kind && i < n; i++) {
         uint32_t c = p[i];
         if (kind == 3) { p[i] = ~c; continue; }
+        if (kind >= 4) {
+            int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+            if (kind == 4) { r += 22; g += 6; b -= 22; }
+            else if (kind == 5) { r -= 22; b += 26; }
+            else if (kind == 6) {               /* more saturation */
+                int y = (r * 77 + g * 150 + b * 29) >> 8;
+                r = y + (r - y) * 3 / 2; g = y + (g - y) * 3 / 2; b = y + (b - y) * 3 / 2;
+            } else { r = r * 7 / 8 + 34; g = g * 7 / 8 + 22; b = b * 3 / 4 + 24; }
+            p[i] = (uint32_t)(clip(r) << 16 | clip(g) << 8 | clip(b));
+            continue;
+        }
         int grey = (((c >> 16) & 255) * 77 + ((c >> 8) & 255) * 150 + (c & 255) * 29) >> 8;
         int r = grey, g = grey, b = grey;
         if (kind == 2) {

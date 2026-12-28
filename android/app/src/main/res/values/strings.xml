@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="helium">Helium</string>
+    <string name="giant">Giant</string>
+    <string name="water">Water</string>
+    <string name="tremolo">Tremolo</string>
     <string name="brightness">BRIGHTNESS</string>
     <string name="balance">WHITE BALANCE</string>
     <string name="auto">Auto</string>

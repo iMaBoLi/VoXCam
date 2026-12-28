@@ -179,7 +179,8 @@ public class MainActivity extends Activity {
         add(audio, gainCard, 12);
         int[] filterNames = {R.string.natural, R.string.deep, R.string.thin, R.string.chipmunk,
                 R.string.monster, R.string.robot, R.string.radio, R.string.echo,
-                R.string.megaphone, R.string.cave, R.string.alien};
+                R.string.megaphone, R.string.cave, R.string.alien,
+                R.string.helium, R.string.giant, R.string.water, R.string.tremolo};
         CharSequence[] filters = new CharSequence[filterNames.length];
         for (int i = 0; i < filterNames.length; i++) filters[i] = getString(filterNames[i]);
         filter = new Segments(this, 4, 40, i -> send(Protocol.KEY_FILTER, i), filters);
