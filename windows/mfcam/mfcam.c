@@ -29,6 +29,8 @@ DEFINE_GUID(CAPTURE_PIN, 0xfb6c4281, 0x0353, 0x11d1, 0x90, 0x5f, 0x00, 0x00, 0xc
 DEFINE_GUID(PROFILES, 0x36ebdc44, 0xb12c, 0x441b, 0x89, 0xf4, 0x08, 0xb2, 0xf4, 0x1a, 0x9c, 0xfc);
 DEFINE_GUID(PROFILE_LEGACY, 0xb4894d81, 0x62b7, 0x4eec, 0x87, 0x40, 0x80, 0x65, 0x8c, 0x4a, 0x9d, 0x3e);
 
+DEFINE_GUID(CLSID_Front, 0x7b0e6c3a, 0x5d2f, 0x4c8e, 0x9a, 0x41, 0x2f, 0x6d, 0x1b, 0x8c, 0x4e, 0x58);
+
 #define FPS 30
 static const struct { UINT32 w, h; } sizes[] = { { 1280, 720 }, { 1920, 1080 }, { 640, 360 } };
 #define SIZES (sizeof sizes / sizeof *sizes)
@@ -67,7 +69,7 @@ typedef struct {
     IMFAttributes *attributes, *stream_attributes;
     IMFPresentationDescriptor *presentation;
     IMFStreamDescriptor *descriptor;
-    int shut, state, announced;
+    int shut, state, announced, front;
     UINT32 width, height;
     LONGLONG due;                       /* when the next picture is wanted */
     HANDLE mapping;
@@ -97,7 +99,10 @@ static void open_memory(Camera *c) {
 static void draw(Camera *c, BYTE *to, LONG pitch) {
     int w = c->width, h = c->height, sw = 0, sh = 0;
     VcamFrame *f = c->frame;
-    if (f) f->wanted = GetTickCount();
+    if (f) {
+        f->front = c->front;
+        f->wanted = GetTickCount();
+    }
     if (f && c->picture && GetTickCount() - f->tick < 2000) {
         sw = f->width;
         sh = f->height;
@@ -561,6 +566,7 @@ typedef struct {
     volatile LONG refs;
     IMFAttributes *a;
     Camera *camera;
+    int front;
 } Activate;
 
 #define SELF ((Activate *)This)
@@ -621,6 +627,7 @@ static HRESULT STDMETHODCALLTYPE act_activate(IMFActivate *This, REFIID iid, voi
     if (!SELF->camera) {
         HRESULT hr = camera_create(SELF->a, &SELF->camera);
         if (FAILED(hr)) return hr;
+        SELF->camera->front = SELF->front;
     }
     return camera_query(SELF->camera, iid, out);
 }
@@ -652,14 +659,15 @@ static HRESULT STDMETHODCALLTYPE factory_query(IClassFactory *This, REFIID iid, 
     return E_NOINTERFACE;
 }
 static ULONG STDMETHODCALLTYPE factory_ref(IClassFactory *This) { (void)This; return 1; }
+static IClassFactory factory, front_factory;
 static HRESULT STDMETHODCALLTYPE factory_create(IClassFactory *This, IUnknown *outer, REFIID iid, void **out) {
-    (void)This;
     *out = NULL;
     if (outer) return CLASS_E_NOAGGREGATION;
     Activate *a = calloc(1, sizeof *a);
     if (!a) return E_OUTOFMEMORY;
     a->iface.lpVtbl = &act_vtbl;
     a->refs = 1;
+    a->front = This != &factory;
     HRESULT hr = MFCreateAttributes(&a->a, 8);
     if (FAILED(hr)) { free(a); return hr; }
     InterlockedIncrement(&objects);
@@ -674,31 +682,34 @@ static HRESULT STDMETHODCALLTYPE factory_lock(IClassFactory *This, BOOL lock) {
     return S_OK;
 }
 static IClassFactoryVtbl factory_vtbl = { factory_query, factory_ref, factory_ref, factory_create, factory_lock };
-static IClassFactory factory = { &factory_vtbl };
+static IClassFactory factory = { &factory_vtbl }, front_factory = { &factory_vtbl };
 
 HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void **out) {
-    if (!IsEqualCLSID(clsid, &CLSID_Camera)) return CLASS_E_CLASSNOTAVAILABLE;
-    return factory_query(&factory, iid, out);
+    if (IsEqualCLSID(clsid, &CLSID_Camera)) return factory_query(&factory, iid, out);
+    if (IsEqualCLSID(clsid, &CLSID_Front)) return factory_query(&front_factory, iid, out);
+    return CLASS_E_CLASSNOTAVAILABLE;
 }
 
 HRESULT WINAPI DllCanUnloadNow(void) { return objects ? S_FALSE : S_OK; }
 
-#define KEY L"SOFTWARE\\Classes\\CLSID\\" VCAM_CLSID_TEXT
+#define KEY(id) L"SOFTWARE\\Classes\\CLSID\\" id
+#define SERVER(id) KEY(id) L"\\InprocServer32"
 
 HRESULT WINAPI DllRegisterServer(void) {
+    static const wchar_t *const keys[] = { SERVER(VCAM_CLSID_TEXT), SERVER(VCAM_FRONT_TEXT) };
     wchar_t path[MAX_PATH];
     DWORD n = GetModuleFileNameW(instance, path, MAX_PATH);
     if (!n || n >= MAX_PATH) return E_FAIL;
-    if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, KEY L"\\InprocServer32", NULL, REG_SZ, path,
-                        (n + 1) * sizeof(wchar_t)) ||
-        RegSetKeyValueW(HKEY_LOCAL_MACHINE, KEY L"\\InprocServer32", L"ThreadingModel", REG_SZ, L"Both",
-                        sizeof L"Both"))
-        return E_ACCESSDENIED;
+    for (int i = 0; i < 2; i++)
+        if (RegSetKeyValueW(HKEY_LOCAL_MACHINE, keys[i], NULL, REG_SZ, path, (n + 1) * sizeof(wchar_t)) ||
+            RegSetKeyValueW(HKEY_LOCAL_MACHINE, keys[i], L"ThreadingModel", REG_SZ, L"Both", sizeof L"Both"))
+            return E_ACCESSDENIED;
     return S_OK;
 }
 
 HRESULT WINAPI DllUnregisterServer(void) {
-    RegDeleteTreeW(HKEY_LOCAL_MACHINE, KEY);
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, KEY(VCAM_CLSID_TEXT));
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, KEY(VCAM_FRONT_TEXT));
     return S_OK;
 }
 

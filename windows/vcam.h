@@ -77,12 +77,13 @@ static int vcam_open_mf(void) {
 }
 
 /* True while an app is reading either camera. */
-static int vcam_wanted(void) {
+static int vcam_wanted(int *front) {
     static DWORD last;
     static int seen;
     DWORD now = GetTickCount();
     if ((vcam_open() && WaitForSingleObject(vcam_want, 0) == WAIT_OBJECT_0) ||
         (vcam_open_mf() && now - mf_frame->wanted < 2000)) {
+        if (mf_frame && now - mf_frame->wanted < 2000) *front = mf_frame->front != 0;
         last = now;
         seen = 1;
     }
@@ -112,7 +113,7 @@ static unsigned __stdcall vcam_mf_thread(void *arg) {
     HMODULE platform = LoadLibraryW(L"mfplat.dll"), sensors = LoadLibraryW(L"mfsensorgroup.dll");
     Startup startup = platform ? (Startup)(void *)GetProcAddress(platform, "MFStartup") : NULL;
     Create create = sensors ? (Create)(void *)GetProcAddress(sensors, "MFCreateVirtualCamera") : NULL;
-    void **camera = NULL;
+    void **camera = NULL, **front = NULL;
     (void)arg;
     if (!startup || !create) return 0;
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
@@ -122,6 +123,8 @@ static unsigned __stdcall vcam_mf_thread(void *arg) {
         return 0;
     /* IMFVirtualCamera::Start is entry 36: IUnknown, IMFAttributes, three methods */
     typedef HRESULT (STDMETHODCALLTYPE *Start)(void *, void *);
+    if (SUCCEEDED(create(0, 0, 0, L"VoXCam Front", VCAM_FRONT_TEXT, NULL, 0, (void **)&front)) && front)
+        ((Start)(*(void ***)front)[36])(front, NULL);
     if (SUCCEEDED(((Start)(*(void ***)camera)[36])(camera, NULL)))
         Sleep(INFINITE);        /* the camera goes away with the program */
     return 0;

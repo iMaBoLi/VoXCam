@@ -184,8 +184,11 @@ static void video_sync(void) {
         last = now;
     }
     /* an app opened the camera: turn the phone's on, and off again afterwards */
-    static int was_wanted, turned_on;
-    int wanted = phone_connected() && vcam_wanted();
+    static int was_wanted, turned_on, lens = -1;
+    int front = -1;             /* -1: the app does not choose a lens */
+    int wanted = phone_connected() && vcam_wanted(&front);
+    if (!wanted) lens = -1;
+    else if (front >= 0 && front != lens) apply(VM_KEY_FACING, lens = front);
     if (wanted && !was_wanted && !extra[VM_KEY_CAMERA]) {
         apply(VM_KEY_CAMERA, 1);
         turned_on = 1;
