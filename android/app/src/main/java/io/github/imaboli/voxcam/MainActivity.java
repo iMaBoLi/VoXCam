@@ -33,13 +33,13 @@ public class MainActivity extends Activity {
     private PowerButton power;
     private LevelMeter meter;
     private TextView title, detail, computer, chip, mute;
-    private Segments mode, noise, boost, filter, gain;
-    private Toggle ambient, camera, torch;
+    private Segments mode, noise, boost, filter;
+    private Toggle camera, torch;
     private Segments facing, zoom, resolution, fps, quality, exposure, balance;
     private LinearLayout facingCard, zoomCard, resolutionCard, fpsCard, qualityCard,
             exposureCard, balanceCard;
     private Backdrop backdrop;
-    private LinearLayout modeCard, noiseCard, boostCard, filterCard, gainCard;
+    private LinearLayout modeCard, noiseCard, boostCard, filterCard;
     private int shownChip, shownMute = -1;
     private Segments tabs, link;
     private LinearLayout[] pages;
@@ -178,20 +178,21 @@ public class MainActivity extends Activity {
         }
         modeCard = section(R.string.mode, mode);
         add(audio, modeCard, 12);
-        noise = new Segments(this, 3, 40, i -> send(Protocol.KEY_NOISE, i),
-                getString(R.string.off), getString(R.string.normal), getString(R.string.max));
+        // the last choice also removes ambient sound
+        noise = new Segments(this, 2, 40, i -> {
+            send(Protocol.KEY_AMBIENT, i == 3 ? 1 : 0);
+            send(Protocol.KEY_NOISE, i == 3 ? 2 : i);
+        }, getString(R.string.off), getString(R.string.normal), getString(R.string.max),
+                getString(R.string.only_voice));
         noiseCard = section(R.string.noise, noise);
         add(audio, noiseCard, 12);
-        ambient = new Toggle(this, R.string.ambient, R.string.ambient_hint);
-        ambient.setOnClickListener(v -> send(Protocol.KEY_AMBIENT, ambient.isChecked() ? 0 : 1));
-        add(audio, ambient, 12);
-        boost = new Segments(this, 3, 40, i -> send(Protocol.KEY_BOOST, i),
-                getString(R.string.normal), getString(R.string.loud), getString(R.string.max));
+        // low: a normal boost at half gain
+        boost = new Segments(this, 4, 40, i -> {
+            send(Protocol.KEY_GAIN, i == 0 ? 0 : 1);
+            send(Protocol.KEY_BOOST, Math.max(0, i - 1));
+        }, getString(R.string.low), getString(R.string.normal), getString(R.string.loud), getString(R.string.max));
         boostCard = section(R.string.boost, boost);
         add(audio, boostCard, 12);
-        gain = new Segments(this, 4, 40, i -> send(Protocol.KEY_GAIN, i), "50%", "100%", "150%", "200%");
-        gainCard = section(R.string.gain, gain);
-        add(audio, gainCard, 12);
         int[] filterNames = {R.string.natural, R.string.deep, R.string.thin, R.string.chipmunk,
                 R.string.monster, R.string.robot, R.string.radio, R.string.echo,
                 R.string.megaphone, R.string.cave, R.string.alien,
@@ -223,8 +224,6 @@ public class MainActivity extends Activity {
         });
         add(settings, auto, 12);
         add(settings, themeChoice(R.string.theme, "light", R.string.dark, R.string.light), 12);
-        add(settings, themeChoice(R.string.color, "accent2", R.string.blue, R.string.royal,
-                R.string.green, R.string.purple, R.string.orange), 12);
         Fx.bouncy(mute);
 
         showTab(saved == null ? 0 : prefs.getInt("tab", 0));
@@ -380,11 +379,11 @@ public class MainActivity extends Activity {
             mute.setBackground(Fx.ripple(this, muted
                     ? Fx.pill(this, Theme.color(this, R.color.red), 24) : Fx.glass(this, 24), 24));
         }
-        noise.select(connected ? MicService.noise : -1);
-        boost.select(connected ? MicService.boost : -1);
+        noise.select(!connected ? -1 : MicService.ambient != 0 ? 3 : MicService.noise);
+        boost.select(!connected ? -1
+                : MicService.settings[Protocol.KEY_GAIN] == 0 ? 0 : MicService.boost + 1);
         mode.select(connected ? MicService.mode : -1);
         filter.select(connected ? MicService.filter : -1);
-        gain.select(connected ? MicService.settings[Protocol.KEY_GAIN] : -1);
         facing.select(connected ? MicService.settings[Protocol.KEY_FACING] : -1);
         zoom.select(connected ? MicService.settings[Protocol.KEY_ZOOM] : -1);
         torch.setChecked(connected && MicService.settings[Protocol.KEY_TORCH] != 0, true);
@@ -393,11 +392,10 @@ public class MainActivity extends Activity {
         quality.select(connected ? MicService.settings[Protocol.KEY_QUALITY] : -1);
         exposure.select(connected ? MicService.settings[Protocol.KEY_EXPOSURE] : -1);
         balance.select(connected ? MicService.settings[Protocol.KEY_WB] : -1);
-        ambient.setChecked(connected && MicService.ambient != 0, true);
         camera.setChecked(connected && MicService.settings[Protocol.KEY_CAMERA] != 0, true);
         // not while they are still fading in
         if (SystemClock.elapsedRealtime() > settled) {
-            for (View v : new View[]{mute, modeCard, noiseCard, ambient, boostCard, filterCard, camera, gainCard, facingCard,
+            for (View v : new View[]{mute, modeCard, noiseCard, boostCard, filterCard, camera, facingCard,
                     zoomCard, torch, resolutionCard, fpsCard, qualityCard,
                     exposureCard, balanceCard}) {
                 v.setAlpha(connected ? 1 : 0.45f);
@@ -565,7 +563,11 @@ public class MainActivity extends Activity {
                 .putExtra("address", prefs.getString("address", null))
                 .putExtra("fixed", prefs.getBoolean("fixed", false))
                 .putExtra("usb", prefs.getBoolean("usb", false));
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
-        else startService(intent);
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
+            else startService(intent);
+        } catch (RuntimeException e) {
+            // the system refuses while we are in the background: the button still works
+        }
     }
 }

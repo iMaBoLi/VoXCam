@@ -3,7 +3,7 @@
    Left: power, status and mute. Right: tabs of controls described by one table. */
 #define WINDOW_CLASS L"VoXCam"
 #define MENU_CLASS   L"VoXCamMenu"
-#define APP_VERSION  L"v1.0.5"
+#define APP_VERSION  L"v1.0.6"
 #define WM_APP_SHOW  (WM_APP + 1)
 #define WM_APP_TRAY  (WM_APP + 2)
 #define UI_W 860
@@ -16,22 +16,19 @@
 
 /* The palette shared with the Android app. */
 static ARGB C_BG, C_CARD, C_TRACK, C_OFF, C_TEXT, C_MUTED, C_ACCENT, C_ACCENT2;
-static int light, accent;
+static int light;
 /* see-through white on the dark theme, black on the light one */
 #define INK(a) ((ARGB)(a) << 24 | (light ? 0u : 0x00FFFFFFu))
 
 static void palette(void) {
-    static const ARGB accents[5][2] = {
-        { 0xFF3B82F6, 0xFF22D3EE }, { 0xFF2563EB, 0xFF818CF8 }, { 0xFF10B981, 0xFF84CC16 },
-        { 0xFF8B5CF6, 0xFFEC4899 }, { 0xFFF97316, 0xFFEAB308 } };
     C_BG = light ? 0xFFF2F3F7 : 0xFF0A0B10;
     C_CARD = light ? 0xFFFFFFFF : 0xFF14161F;
     C_TRACK = light ? 0xFFE4E6EE : 0xFF0C0D13;
     C_OFF = light ? 0xFFD5D8E3 : 0xFF232634;
     C_TEXT = light ? 0xFF14161F : 0xFFF5F6FA;
     C_MUTED = light ? 0xFF5F667C : 0xFF8A90A6;
-    C_ACCENT = accents[accent][0];
-    C_ACCENT2 = accents[accent][1];
+    C_ACCENT = 0xFF3B82F6;
+    C_ACCENT2 = 0xFF22D3EE;
 }
 
 static void apply_theme(HWND w) {
@@ -52,8 +49,8 @@ static const wchar_t *const tab_names[TABS] = { L"Audio", L"Camera", L"Image", L
 
 /* ---- the controls ------------------------------------------------------- */
 
-enum { SEG, GRID, SWITCH, BUTTON, DEVICE };
-enum { UI_STARTUP = 100, UI_CABLE, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD, UI_LINK, UI_THEME, UI_ACCENT };          /* settings of this window only */
+enum { SEG, GRID, SWITCH, BUTTON, DEVICE, ACTIONS };
+enum { UI_STARTUP = 100, UI_CABLE, UI_MIRROR, UI_ROTATE, UI_SNAPSHOT, UI_VCAM, UI_COLOR, UI_RECORD, UI_LINK, UI_THEME, UI_ACCENT, UI_ACTIONS };          /* settings of this window only */
 
 typedef struct {
     int tab, kind, key;
@@ -64,14 +61,13 @@ typedef struct {
 } Control;
 
 static const wchar_t *const mode_names[] = { L"Voice & calls", L"Speakers", L"Both" };
-static const wchar_t *const noise_names[] = { L"Off", L"Normal", L"Max" };
-static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
+static const wchar_t *const noise_names[] = { L"Off", L"Normal", L"Max", L"Only my voice" };
+static const wchar_t *const boost_names[] = { L"Low", L"Normal", L"Loud", L"Max" };
 static const wchar_t *const filter_names[] = {
     L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo",
     L"Megaphone", L"Cave", L"Alien",
     L"Helium", L"Giant", L"Underwater", L"Tremolo",
     L"Telephone", L"Whisper", L"8-bit", L"Chorus", L"Stadium" };
-static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
 static const wchar_t *const facing_names[] = { L"Back", L"Front" };
 static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
 static const wchar_t *const res_names[] = { L"360p", L"480p", L"720p", L"1080p", L"1440p", L"4K" };
@@ -81,49 +77,35 @@ static const wchar_t *const exposure_names[] = { L"−2", L"−1", L"0", L"+1", 
 static const wchar_t *const wb_names[] = { L"Auto", L"Warm", L"Neon", L"Sun", L"Cloudy" };
 static const wchar_t *const color_names[] = {
     L"Normal", L"Mono", L"Sepia", L"Negative", L"Warm", L"Cool", L"Vivid", L"Vintage" };
-static const wchar_t *const record_hint[] = { L"Video only, saved as AVI in Pictures\\VoXCam" };
-static const wchar_t *const off_on[] = { L"Off", L"On" };
-static const wchar_t *const rotate_hint[] = { L"Turn the picture" };
-static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
-static const wchar_t *const vcam_hint[] = { L"Click if apps cannot see VoXCam" };
+static const wchar_t *const action_names[] = { L"Flashlight", L"Mirror", L"Rotate 90°", L"Photo", L"Record" };
 static const wchar_t *const link_names[] = { L"Wi-Fi", L"USB cable" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
 static const wchar_t *const theme_names[] = { L"Dark", L"Light" };
-static const wchar_t *const accent_names[] = { L"Blue", L"Royal", L"Green", L"Purple", L"Orange" };
 
 static const Control controls[] = {
     { -1, SEG, UI_LINK, 20, 454, 300, 58, L"CONNECTION", link_names, 2 },     /* on every tab */
     { TAB_AUDIO, SEG, VM_KEY_MODE, 340, 70, 500, 64, L"SEND VOICE TO", mode_names, 3 },
     { TAB_AUDIO, DEVICE, SINK_MIC, 340, 140, 500, 30, L"Cable", NULL, 1 },
     { TAB_AUDIO, DEVICE, SINK_SPEAKERS, 340, 174, 500, 30, L"Speakers", NULL, 1 },
-    { TAB_AUDIO, SEG, VM_KEY_NOISE, 340, 214, 246, 64, L"NOISE REMOVAL  ·  AI", noise_names, 3 },
-    { TAB_AUDIO, SEG, VM_KEY_BOOST, 594, 214, 246, 64, L"VOICE BOOST", boost_names, 3 },
-    { TAB_AUDIO, SWITCH, VM_KEY_AMBIENT, 340, 286, 500, 52, L"Remove ambient sound",
-      (const wchar_t *const[]){ L"Only the voice close to the phone" }, 1 },
-    { TAB_AUDIO, SEG, VM_KEY_GAIN, 340, 346, 500, 64, L"MICROPHONE VOLUME", gain_names, 4 },
-    { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 170, L"VOICE FILTER", filter_names, FX_COUNT },
+    { TAB_AUDIO, SEG, VM_KEY_NOISE, 340, 214, 500, 64, L"NOISE REMOVAL  ·  AI", noise_names, 4 },
+    { TAB_AUDIO, SEG, VM_KEY_BOOST, 340, 286, 500, 64, L"VOICE VOLUME", boost_names, 4 },
+    { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 358, 500, 170, L"VOICE FILTER", filter_names, FX_COUNT },
     { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
       (const wchar_t *const[]){ L"Send video to the “VoXCam” camera" }, 1 },
     { TAB_CAMERA, SEG, VM_KEY_FACING, 340, 130, 246, 64, L"LENS", facing_names, 2 },
     { TAB_CAMERA, SEG, VM_KEY_ZOOM, 594, 130, 246, 64, L"ZOOM", zoom_names, 3 },
-    { TAB_CAMERA, SEG, VM_KEY_TORCH, 340, 202, 246, 64, L"TORCH", off_on, 2 },
-    { TAB_CAMERA, SEG, UI_MIRROR, 594, 202, 246, 64, L"MIRROR", off_on, 2 },
-    { TAB_CAMERA, SEG, VM_KEY_RES, 340, 274, 500, 64, L"RESOLUTION", res_names, 6 },
-    { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 346, 500, 64, L"FRAME RATE  ·  as far as the phone camera can", fps_names, 6 },
-    { TAB_CAMERA, SEG, VM_KEY_QUALITY, 340, 418, 500, 64, L"QUALITY", quality_names, 3 },
-    { TAB_IMAGE, BUTTON, UI_ROTATE, 340, 382, 246, 52, L"Rotate 90°", rotate_hint, 1 },
-    { TAB_IMAGE, BUTTON, UI_SNAPSHOT, 594, 382, 246, 52, L"Take photo", snapshot_hint, 1 },
-    { TAB_CAMERA, BUTTON, UI_VCAM, 340, 490, 500, 52, L"Repair virtual camera", vcam_hint, 1 },
+    { TAB_CAMERA, SEG, VM_KEY_RES, 340, 202, 500, 64, L"RESOLUTION", res_names, 6 },
+    { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 274, 500, 64, L"FRAME RATE  ·  as far as the phone camera can", fps_names, 6 },
+    { TAB_CAMERA, SEG, VM_KEY_QUALITY, 340, 346, 500, 64, L"QUALITY", quality_names, 3 },
+    { TAB_CAMERA, ACTIONS, UI_ACTIONS, 340, 418, 500, 64, L"TOOLS  ·  saved in Pictures\\VoXCam", action_names, 5 },
     { TAB_IMAGE, SEG, VM_KEY_EXPOSURE, 340, 70, 500, 64, L"BRIGHTNESS", exposure_names, 5 },
     { TAB_IMAGE, SEG, VM_KEY_WB, 340, 142, 500, 64, L"WHITE BALANCE", wb_names, 5 },
     { TAB_IMAGE, GRID, UI_COLOR, 340, 214, 500, 100, L"COLOR FILTER", color_names, 8 },
-    { TAB_IMAGE, SWITCH, UI_RECORD, 340, 322, 500, 52, L"Record video", record_hint, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
     { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Download VB-CABLE", cable_hint, 1 },
     { TAB_SETTINGS, SEG, UI_THEME, 340, 190, 500, 64, L"THEME", theme_names, 2 },
-    { TAB_SETTINGS, SEG, UI_ACCENT, 340, 262, 500, 64, L"COLOR", accent_names, 5 },
 };
 #define CONTROLS ((int)(sizeof controls / sizeof *controls))
 
@@ -184,7 +166,7 @@ static RectF rect_of(int id) {
     if (id < 32) return box(344 + (id - HIT_TAB) * (492.0f / TABS), 18, 492.0f / TABS, 34);
     const Control *c = &controls[id / 32 - 1];
     int i = id % 32;
-    if (c->kind == SEG) {
+    if (c->kind == SEG || c->kind == ACTIONS) {
         float w = (c->w - 16) / c->count;
         return box(c->x + 8 + i * w, c->y + 26, w, c->h - 32);
     }
@@ -199,17 +181,13 @@ static RectF rect_of(int id) {
 static int value_of(int key) {
     switch (key) {
     case VM_KEY_MODE: return output_mode;
-    case VM_KEY_NOISE: return noise_level;
-    case VM_KEY_BOOST: return boost_level;
-    case VM_KEY_AMBIENT: return ambient != 0;
+    case VM_KEY_NOISE: return ambient ? 3 : noise_level;
+    case VM_KEY_BOOST: return extra[VM_KEY_GAIN] ? boost_level + 1 : 0;
     case VM_KEY_FILTER: return voice_filter;
     case UI_STARTUP: return starts_with_windows;
     case UI_LINK: return usb_mode;
     case UI_THEME: return light;
-    case UI_ACCENT: return accent;
-    case UI_MIRROR: return mirror;
     case UI_COLOR: return color;
-    case UI_RECORD: return recording;
     }
     return key >= VM_KEY_CAMERA && key < VM_KEYS ? extra[key] : 0;
 }
@@ -332,8 +310,6 @@ static void row(GpGraphics *g, const Control *c) {
     text(g, c->title, 13.5f, 1, C_TEXT, c->x + 16, c->y + 8, c->w - 90, 0);
     const wchar_t *hint = c->labels[0];
     wchar_t live[64];
-    if (c->key == UI_VCAM && vcam_installed)
-        hint = L"Installed: choose “VoXCam” as the camera in Telegram, Zoom, …";
     if (c->key == VM_KEY_CAMERA && frame) {
         swprintf(live, 64, L"%d×%d · %ld fps%ls", frame_w, frame_h, video_fps,
                  recording ? L" · REC" : L"");
@@ -392,6 +368,24 @@ static void draw_control(GpGraphics *g, int n) {
             state = begin_button(g, HIT(n, i));
             fill_round(g, alpha(INK(0x18), hovering[HIT(n, i)]), r.X, r.Y, r.Width, r.Height, 10);
             text(g, c->labels[i], 12, i == chosen, i == chosen ? 0xFFFFFFFF : C_MUTED,
+                 r.X, r.Y + (r.Height - 17) / 2, r.Width, 1);
+            end_button(g, HIT(n, i), 10, state);
+        }
+        return;
+    }
+    if (c->kind == ACTIONS) {       /* a row of tools: lit while on, dim while unusable */
+        fill_round(g, C_CARD, c->x, c->y, c->w, c->h, 16);
+        text(g, c->title, 10.5f, 1, C_MUTED, c->x + 14, c->y + 8, c->w - 28, 0);
+        for (int i = 0; i < c->count; i++) {
+            RectF r = rect_of(HIT(n, i));
+            int lit = i == 0 ? extra[VM_KEY_TORCH] : i == 1 ? mirror : i == 4 ? recording : 0;
+            int usable = i < 3 || (i == 3 ? frame != NULL : phone_connected());
+            state = begin_button(g, HIT(n, i));
+            if (lit) gradient_round(g, r.X + 2, r.Y, r.Width - 4, r.Height, 10);
+            else fill_round(g, C_TRACK, r.X + 2, r.Y, r.Width - 4, r.Height, 10);
+            fill_round(g, alpha(INK(0x18), hovering[HIT(n, i)]), r.X + 2, r.Y, r.Width - 4, r.Height, 10);
+            text(g, i == 4 && recording ? L"Stop" : c->labels[i], 12, lit,
+                 lit ? 0xFFFFFFFF : alpha(C_TEXT, usable ? 1 : 0.4f),
                  r.X, r.Y + (r.Height - 17) / 2, r.Width, 1);
             end_button(g, HIT(n, i), 10, state);
         }
@@ -479,8 +473,10 @@ static void paint(GpGraphics *g) {
 
     /* header: the lens of the app icon, name and state */
     gradient_round(g, 20, 16, 38, 38, 12);
-    arc(g, NULL, 0xFFFFFFFF, 2.5f, 39, 35, 10, 0, 360);
-    fill_circle(g, 0xFFFFFFFF, 39, 35, 4.5f);
+    arc(g, NULL, 0xFFFFFFFF, 2.5f, 39, 35, 11, 0, 360);
+    line(g, 0xFFFFFFFF, 2.5f, 34.5f, 33, 34.5f, 37);
+    line(g, 0xFFFFFFFF, 2.5f, 39, 30.5f, 39, 39.5f);
+    line(g, 0xFFFFFFFF, 2.5f, 43.5f, 33, 43.5f, 37);
     text(g, L"VoXCam", 19, 1, C_TEXT, 66, 13, 120, 0);
     text(g, APP_VERSION, 10.5f, 0, C_MUTED, 67, 37, 120, 0);
     const wchar_t *chip = !on ? L"OFF" : !connected ? L"WAITING" : muted ? L"MUTED" : L"CONNECTED";
@@ -741,6 +737,7 @@ static int popup_menu(const wchar_t *title, const Item *items, int count, POINT 
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
+    if (!menu.done) PostQuitMessage((int)msg.wParam);    /* asked to quit meanwhile */
     DestroyWindow(popup);
     open = 0;
     return menu.chosen;
@@ -825,35 +822,6 @@ static void show_window(void) {
     SetForegroundWindow(window);
 }
 
-static void tray_menu(void) {
-    Item items[] = {
-        { 1, 0, L"Open VoXCam" },
-        { 2, 0, enabled ? L"Turn off" : L"Turn on" },
-        { 5, muted != 0, L"Mute   (Ctrl+Alt+M)" },
-        { 0, 0, NULL },
-        { 10 + VM_MODE_MIC, output_mode == VM_MODE_MIC, L"Voice & calls" },
-        { 10 + VM_MODE_SPEAKERS, output_mode == VM_MODE_SPEAKERS, L"Speakers" },
-        { 10 + VM_MODE_BOTH, output_mode == VM_MODE_BOTH, L"Both" },
-        { 0, 0, NULL },
-        { 6, ambient != 0, L"Remove ambient sound" },
-        { 7, extra[VM_KEY_CAMERA] != 0, L"Camera" },
-        { 3, autostart_enabled(), L"Start with Windows" },
-        { 0, 0, NULL },
-        { 4, 0, L"Exit" },
-    };
-    POINT at;
-    GetCursorPos(&at);
-    int chosen = popup_menu(L"VOXCAM", items, sizeof items / sizeof *items, at, 250);
-    if (chosen == 1) show_window();
-    else if (chosen == 2) toggle_power();
-    else if (chosen == 3) toggle_autostart();
-    else if (chosen == 4) DestroyWindow(window);
-    else if (chosen == 5) change(VM_KEY_MUTE, !muted);
-    else if (chosen == 6) change(VM_KEY_AMBIENT, !ambient);
-    else if (chosen == 7) change(VM_KEY_CAMERA, !extra[VM_KEY_CAMERA]);
-    else if (chosen >= 10) change(VM_KEY_MODE, chosen - 10);
-}
-
 static volatile LONG vcam_busy;
 
 /* Installs the virtual camera without freezing the window. */
@@ -874,6 +842,51 @@ static void vcam_begin(HWND owner) {
         CloseHandle((HANDLE)_beginthreadex(NULL, 0, vcam_setup, owner, 0, NULL));
 }
 
+static void tray_menu(void) {
+    Item items[] = {
+        { 1, 0, L"Open VoXCam" },
+        { 2, 0, enabled ? L"Turn off" : L"Turn on" },
+        { 5, muted != 0, L"Mute   (Ctrl+Alt+M)" },
+        { 0, 0, NULL },
+        { 10 + VM_MODE_MIC, output_mode == VM_MODE_MIC, L"Voice & calls" },
+        { 10 + VM_MODE_SPEAKERS, output_mode == VM_MODE_SPEAKERS, L"Speakers" },
+        { 10 + VM_MODE_BOTH, output_mode == VM_MODE_BOTH, L"Both" },
+        { 0, 0, NULL },
+        { 6, ambient != 0, L"Only my voice" },
+        { 7, extra[VM_KEY_CAMERA] != 0, L"Camera" },
+        { 3, autostart_enabled(), L"Start with Windows" },
+        { 8, 0, L"Repair virtual camera" },
+        { 0, 0, NULL },
+        { 4, 0, L"Exit" },
+    };
+    POINT at;
+    GetCursorPos(&at);
+    int chosen = popup_menu(L"VOXCAM", items, sizeof items / sizeof *items, at, 250);
+    if (chosen == 1) show_window();
+    else if (chosen == 2) toggle_power();
+    else if (chosen == 3) toggle_autostart();
+    else if (chosen == 4) DestroyWindow(window);
+    else if (chosen == 5) change(VM_KEY_MUTE, !muted);
+    else if (chosen == 6) change(VM_KEY_AMBIENT, !ambient);
+    else if (chosen == 8) vcam_begin(window);
+    else if (chosen == 7) change(VM_KEY_CAMERA, !extra[VM_KEY_CAMERA]);
+    else if (chosen >= 10) change(VM_KEY_MODE, chosen - 10);
+}
+
+static void tool(int i) {
+    if (i == 0) change(VM_KEY_TORCH, !extra[VM_KEY_TORCH]);
+    else if (i == 1) save_dword(L"Mirror", mirror = !mirror);
+    else if (i == 2) save_dword(L"Turns", turns = (turns + 1) & 3);
+    else if (i == 3) video_snapshot();
+    else if (recording) {
+        recording = 0;
+        record_stop();
+    } else if (phone_connected() && enabled) {
+        change(VM_KEY_CAMERA, 1);       /* recording needs the camera */
+        recording = 1;
+    }
+}
+
 static void click(int id) {
     if (id == HIT_POWER) toggle_power();
     else if (id == HIT_MUTE) change(VM_KEY_MUTE, !muted);
@@ -884,21 +897,17 @@ static void click(int id) {
         if (c->kind == DEVICE) choose_output(c->key, rect_of(id));
         else if (c->key == UI_STARTUP) toggle_autostart();
         else if (c->key == UI_LINK) save_dword(L"Cable", usb_mode = id % 32);
-        else if (c->key == UI_MIRROR) save_dword(L"Mirror", mirror = id % 32);
-        else if (c->key == UI_ROTATE) save_dword(L"Turns", turns = (turns + 1) & 3);
-        else if (c->key == UI_SNAPSHOT) video_snapshot();
-        else if (c->key == UI_VCAM) vcam_begin(window);
-        else if (c->key == UI_THEME) { save_dword(L"Light", light = id % 32); apply_theme(window); }
-        else if (c->key == UI_ACCENT) { save_dword(L"Accent2", accent = id % 32); apply_theme(window); }
-        else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
-        else if (c->key == UI_RECORD) {
-            if (recording) {
-                recording = 0;
-                record_stop();
-            } else if (extra[VM_KEY_CAMERA] && phone_connected()) {
-                recording = 1;
-            }
+        else if (c->kind == ACTIONS) tool(id % 32);
+        else if (c->key == VM_KEY_NOISE) {      /* the last choice also removes ambient sound */
+            apply(VM_KEY_AMBIENT, id % 32 == 3);
+            change(VM_KEY_NOISE, id % 32 == 3 ? DSP_MAX : id % 32);
         }
+        else if (c->key == VM_KEY_BOOST) {      /* low: a normal boost at half gain */
+            apply(VM_KEY_GAIN, id % 32 != 0);
+            change(VM_KEY_BOOST, id % 32 ? id % 32 - 1 : 0);
+        }
+        else if (c->key == UI_THEME) { save_dword(L"Light", light = id % 32); apply_theme(window); }
+        else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
         else if (c->key == UI_CABLE)
             ShellExecuteW(window, L"open", L"https://vb-audio.com/Cable/", NULL, NULL, SW_SHOWNORMAL);
         else if (c->kind == SWITCH) change(c->key, !value_of(c->key));
@@ -914,7 +923,7 @@ static void approach(float *value, float target, float speed) {
 static void slide_controls(float speed) {
     for (int n = 0; n < CONTROLS; n++) {
         const Control *c = &controls[n];
-        if (c->kind == BUTTON || c->kind == DEVICE) continue;
+        if (c->kind == BUTTON || c->kind == DEVICE || c->kind == ACTIONS) continue;
         int v = value_of(c->key);
         approach(&slide_x[n], (float)(c->kind == GRID ? v % 5 : v), speed);
         approach(&slide_y[n], (float)(c->kind == GRID ? v / 5 : 0), speed);
@@ -1128,7 +1137,6 @@ static int run_ui(HINSTANCE inst, int show) {
     HWND w = CreateWindowW(WINDOW_CLASS, L"VoXCam", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                            CW_USEDEFAULT, CW_USEDEFAULT, UI_W, UI_H, NULL, NULL, inst, NULL);
     light = load_dword(L"Light", 0) != 0;
-    accent = load_dword(L"Accent2", 0) % 5;
     apply_theme(w);
     fit(w, (UINT)(scale * 96 + 0.5f));
     ShowWindow(w, show);

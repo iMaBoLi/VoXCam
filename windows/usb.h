@@ -88,7 +88,7 @@ static void download_adb(void) {
 static unsigned __stdcall adb_thread(void *arg) {
     (void)arg;
     DWORD tried = 0;
-    for (;; Sleep(1000)) {
+    for (;; Sleep(3000)) {
         wchar_t adb[MAX_PATH];
         if (!usb_mode || phone_connected()) continue;
         if (!find_adb(adb)) {

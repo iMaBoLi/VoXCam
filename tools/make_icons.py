@@ -7,10 +7,8 @@ ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "android/app/src/main/res"
 DEEP, SKY = (29, 78, 216), (34, 211, 238)
 
-# 108x108 canvas (the Android adaptive icon grid): a big V holding a camera lens,
-# with sound waves on both sides.
-STROKE = 4
-CY = 47                                         # centre of the mark
+# 108x108 canvas (the Android adaptive icon grid): a camera lens (a ring) with a
+# voice (three bars) inside, and the name under it.
 # The name, drawn as strokes so both apps need no font: letters 7 wide, 10 high.
 LETTERS = [
     [(0, 0), (3.5, 10), (7, 0)],                                   # V
@@ -21,21 +19,20 @@ LETTERS = [
     [(0, 10), (0, 4)], [(0, 6), (1.5, 4), (3, 4.5), (3.5, 6), (3.5, 10)], [(3.5, 6), (5, 4), (6.5, 4.5), (7, 6), (7, 10)],  # m
 ]
 OFFSETS = [0, 9, 17, 17, 26, 35, 35, 44, 44, 44]
-SCALE = 0.95
-VEE = [(37, 31), (54, 60), (71, 31)]           # the microphone and camera "V"
-LENS_Y, RING, LENS = 33, 8, 3
-WAVES_AT = [(30, 45), (23, 45), (78, 45), (85, 45)]     # x, centre
-HALF = [9, 4, 9, 4]
-BARS = [(x, y, h) for (x, y), h in zip(WAVES_AT, HALF)]
+SCALE = 0.85
+LENS_Y, RING, STROKE = 46, 17, 5
+BARS = [(46.5, 4), (54, 9), (61.5, 4)]        # x, half height
+BAR = 4.4
+ALONE = 8                                     # down, to centre the mark without the name
 
 
 def name_lines():
     left = 54 - (44 + 7) * SCALE / 2
-    return [[(round(left + (o + x) * SCALE, 2), round(67 + y * SCALE, 2)) for x, y in line]
+    return [[(round(left + (o + x) * SCALE, 2), round(69 + y * SCALE, 2)) for x, y in line]
             for line, o in zip(LETTERS, OFFSETS)]
 
 
-def render(size, rounded=True):
+def render(size, named=True):
     n = 1024
     view, origin = 80, 14                       # crop: less padding than adaptive
     k = n / view
@@ -49,28 +46,25 @@ def render(size, rounded=True):
     image = Image.composite(Image.new("RGB", (n, n), SKY), Image.new("RGB", (n, n), DEEP), ramp).convert("RGBA")
 
     d = ImageDraw.Draw(image)
-    w = STROKE * k
+    down = 0 if named else ALONE
 
-    def circle(x, y, r, **kw):
-        d.ellipse((*p(x - r, y - r), *p(x + r, y + r)), **kw)
+    def circle(x, y, r):
+        d.ellipse((*p(x - r, y - r), *p(x + r, y + r)), fill="white")
 
-    d.line([p(*point) for point in VEE], fill="white", width=int(8 * k), joint="curve")
-    for x, y in (VEE[0], VEE[2]):
-        circle(x, y, 4, fill="white")
-    circle(*VEE[1], 4, fill="white")
-    circle(54, LENS_Y, RING, outline="white", width=int(3 * k))
-    circle(54, LENS_Y, LENS, fill="white")
-    for x, y, half in BARS:
-        d.rounded_rectangle((*p(x - 2, y - half), *p(x + 2, y + half)), radius=2 * k, fill="white")
-    for line in name_lines():
-        d.line([p(*point) for point in line], fill="white", width=int(2.2 * k), joint="curve")
+    d.ellipse((*p(54 - RING - STROKE / 2, LENS_Y + down - RING - STROKE / 2),
+               *p(54 + RING + STROKE / 2, LENS_Y + down + RING + STROKE / 2)),
+              outline="white", width=int(STROKE * k))
+    for x, half in BARS:
+        d.rounded_rectangle((*p(x - BAR / 2, LENS_Y + down - half - BAR / 2),
+                             *p(x + BAR / 2, LENS_Y + down + half + BAR / 2)), radius=BAR / 2 * k, fill="white")
+    for line in name_lines() if named else []:
+        d.line([p(*point) for point in line], fill="white", width=int(1.9 * k), joint="curve")
         for x, y in line:
-            circle(x, y, 1.1, fill="white")
+            circle(x, y, 0.95)
 
-    if rounded:
-        mask = Image.new("L", (n, n), 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, n - 1, n - 1), radius=n * 0.23, fill=255)
-        image.putalpha(mask)
+    mask = Image.new("L", (n, n), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, n - 1, n - 1), radius=n * 0.23, fill=255)
+    image.putalpha(mask)
     return image.resize((size, size), Image.LANCZOS)
 
 
@@ -78,27 +72,27 @@ def disc(x, y, r):
     return f"M{x - r},{y}a{r},{r} 0 1 0 {2 * r},0a{r},{r} 0 1 0 {-2 * r},0z"
 
 
-def vector_paths(color):
-    bars = "".join(f"M{x},{y - half}L{x},{y + half}" for x, y, half in BARS)
-    vee = "M" + "L".join(f"{x},{y}" for x, y in VEE)
-    name = "".join("M" + "L".join(f"{x},{y}" for x, y in line) for line in name_lines())
-    return "\n".join([
-        f'    <path android:strokeColor="{color}" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{vee}" />',
-        f'    <path android:strokeColor="{color}" android:strokeWidth="3" android:pathData="{disc(54, LENS_Y, RING - 1.5)}" />',
-        f'    <path android:fillColor="{color}" android:pathData="{disc(54, LENS_Y, LENS)}" />',
-        f'    <path android:strokeColor="{color}" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="{bars}" />',
-        f'    <path android:strokeColor="{color}" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{name}" />',
-    ])
+def vector_paths(color, named):
+    down = 0 if named else ALONE
+    bars = "".join(f"M{x},{LENS_Y + down - half}L{x},{LENS_Y + down + half}" for x, half in BARS)
+    paths = [
+        f'    <path android:strokeColor="{color}" android:strokeWidth="{STROKE}" android:pathData="{disc(54, LENS_Y + down, RING)}" />',
+        f'    <path android:strokeColor="{color}" android:strokeWidth="{BAR}" android:strokeLineCap="round" android:pathData="{bars}" />',
+    ]
+    if named:
+        name = "".join("M" + "L".join(f"{x},{y}" for x, y in line) for line in name_lines())
+        paths.append(f'    <path android:strokeColor="{color}" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{name}" />')
+    return "\n".join(paths)
 
 
-def vector(dp, view, origin):
+def vector(dp, view, origin, named=True):
     return f'''<?xml version="1.0" encoding="utf-8"?>
 <!-- Generated by tools/make_icons.py -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="{dp}dp" android:height="{dp}dp"
     android:viewportWidth="{view}" android:viewportHeight="{view}">
   <group android:translateX="{-origin}" android:translateY="{-origin}">
-{vector_paths("#FFFFFF")}
+{vector_paths("#FFFFFF", named)}
   </group>
 </vector>
 '''
@@ -109,9 +103,11 @@ def write(path, text):
     path.write_text(text)
 
 
-render(256).save(ROOT / "windows/voxcam.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
+render(256).save(ROOT / "windows/voxcam.ico", sizes=[(s, s) for s in SIZES],
+                 append_images=[render(s, named=s > 48) for s in SIZES[:-1]])
 write(RES / "drawable/ic_foreground.xml", vector(108, 108, 0))
-write(RES / "drawable/ic_notification.xml", vector(24, 64, 22))
+write(RES / "drawable/ic_notification.xml", vector(24, 48, 30, named=False))
 write(RES / "drawable/ic_background.xml", '''<?xml version="1.0" encoding="utf-8"?>
 <!-- Generated by tools/make_icons.py -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">

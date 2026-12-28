@@ -23,7 +23,6 @@
     <string name="front">Front</string>
     <string name="zoom">ZOOM</string>
     <string name="torch">Flashlight</string>
-    <string name="gain">MICROPHONE VOLUME</string>
     <string name="megaphone">Megaphone</string>
     <string name="cave">Cave</string>
     <string name="alien">Alien</string>
@@ -38,8 +37,6 @@
     <string name="mode_mic">Voice &amp; calls</string>
     <string name="mode_speakers">Speakers</string>
     <string name="mode_both">Both</string>
-    <string name="ambient">Remove ambient sound</string>
-    <string name="ambient_hint">Only the voice close to the phone</string>
     <string name="filter">VOICE FILTER</string>
     <string name="natural">Natural</string>
     <string name="deep">Deep</string>
@@ -49,7 +46,7 @@
     <string name="robot">Robot</string>
     <string name="radio">Radio</string>
     <string name="echo">Echo</string>
-    <string name="boost">VOICE BOOST</string>
+    <string name="boost">VOICE VOLUME</string>
     <string name="off">Off</string>
     <string name="normal">Normal</string>
     <string name="loud">Loud</string>
@@ -94,17 +91,12 @@
     <string name="error_title">Error</string>
     <string name="error_detail">Microphone or network unavailable</string>
     <string name="theme">THEME</string>
-    <string name="color">COLOR</string>
     <string name="dark">Dark</string>
     <string name="light">Light</string>
-    <string name="royal">Royal</string>
-    <string name="blue">Blue</string>
-    <string name="green">Green</string>
-    <string name="purple">Purple</string>
-    <string name="orange">Orange</string>
     <string name="telephone">Telephone</string>
     <string name="whisper">Whisper</string>
     <string name="retro">8-bit</string>
     <string name="chorus">Chorus</string>
     <string name="stadium">Stadium</string>
+    <string name="only_voice">Only my voice</string>
 </resources>

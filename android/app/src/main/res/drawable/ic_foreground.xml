@@ -4,10 +4,8 @@
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
   <group android:translateX="0" android:translateY="0">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M37,31L54,60L71,31" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="3" android:pathData="M47.5,33a6.5,6.5 0 1 0 13.0,0a6.5,6.5 0 1 0 -13.0,0z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M51,33a3,3 0 1 0 6,0a3,3 0 1 0 -6,0z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round" android:pathData="M30,36L30,54M23,41L23,49M78,36L78,54M85,41L85,49" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M29.78,67.0L33.1,76.5L36.43,67.0M39.75,70.8L42.6,70.8L44.03,72.7L44.03,74.6L42.6,76.5L39.75,76.5L38.33,74.6L38.33,72.7L39.75,70.8M45.92,67.0L52.58,76.5M52.58,67.0L45.92,76.5M61.12,68.42L59.23,67.0L56.38,67.0L54.48,68.9L54.48,74.6L56.38,76.5L59.23,76.5L61.12,75.08M68.72,70.8L68.72,76.5M68.72,72.7L67.3,70.8L64.45,70.8L63.03,72.7L63.03,74.6L64.45,76.5L67.3,76.5L68.72,74.6M71.58,76.5L71.58,70.8M71.58,72.7L73.0,70.8L74.42,71.28L74.9,72.7L74.9,76.5M74.9,72.7L76.33,70.8L77.75,71.28L78.22,72.7L78.22,76.5" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:pathData="M37,46a17,17 0 1 0 34,0a17,17 0 1 0 -34,0z" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.4" android:strokeLineCap="round" android:pathData="M46.5,42L46.5,50M54,37L54,55M61.5,42L61.5,50" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.9" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M32.33,69.0L35.3,77.5L38.28,69.0M41.25,72.4L43.8,72.4L45.08,74.1L45.08,75.8L43.8,77.5L41.25,77.5L39.98,75.8L39.98,74.1L41.25,72.4M46.78,69.0L52.73,77.5M52.73,69.0L46.78,77.5M60.38,70.28L58.67,69.0L56.12,69.0L54.42,70.7L54.42,75.8L56.12,77.5L58.67,77.5L60.38,76.22M67.18,72.4L67.18,77.5M67.18,74.1L65.9,72.4L63.35,72.4L62.08,74.1L62.08,75.8L63.35,77.5L65.9,77.5L67.18,75.8M69.72,77.5L69.72,72.4M69.72,74.1L71.0,72.4L72.28,72.83L72.7,74.1L72.7,77.5M72.7,74.1L73.97,72.4L75.25,72.83L75.68,74.1L75.68,77.5" />
   </group>
 </vector>

@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/banner.svg" alt="VoXCam" width="800"></p>
 
 <p align="center">
-<img src="https://img.shields.io/badge/version-1.0.5-ff4d6d" alt="version 1.0.5">
-<img src="https://img.shields.io/badge/Android-6%2B-3ddc84" alt="Android 6+">
-<img src="https://img.shields.io/badge/Windows-10%2F11-0078d4" alt="Windows 10/11">
-<img src="https://img.shields.io/badge/Wi--Fi%20%7C%20USB-ffb03a" alt="Wi-Fi or USB">
+<img src="https://img.shields.io/badge/version-1.0.6-3b82f6" alt="version 1.0.6">
+<img src="https://img.shields.io/badge/Android-6%2B-2563eb" alt="Android 6+">
+<img src="https://img.shields.io/badge/Windows-10%2F11-1d4ed8" alt="Windows 10/11">
+<img src="https://img.shields.io/badge/Wi--Fi%20%7C%20USB-22d3ee" alt="Wi-Fi or USB">
 </p>
 
 **VoXCam** turns your Android phone into a microphone and camera for your Windows PC, over Wi-Fi or a USB cable. Apps like Telegram, Zoom or a browser see the phone as the **VoXCam** camera.
@@ -13,9 +13,10 @@
 
 ### 🎙️ Audio
 - AI noise removal (Off / Normal / Max) with [RNNoise](https://github.com/xiph/rnnoise)
-- Voice boost with automatic gain, compressor and limiter, plus manual gain
-- Ambient removal: only the voice near the phone gets through
-- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, megaphone, cave, alien, helium, giant, underwater, tremolo
+- Voice volume (Low to Max) with automatic gain, compressor and limiter
+- "Only my voice": removes ambient sound, only the voice near the phone gets through
+- No whistling when playing on the PC speakers
+- Voice filters: deep, thin, chipmunk, monster, robot, radio, echo, megaphone, cave, alien, helium, giant, underwater, tremolo, telephone, whisper, 8-bit, chorus, stadium
 - Output to **Voice & calls** (virtual cable), **Speakers** or **Both**
 - Mute from the phone, its notification, the PC window, the tray or `Ctrl+Alt+M`
 
@@ -24,7 +25,7 @@
 - On Windows 11 it also appears in the Windows **Camera** app (Media Foundation camera)
 - Resolutions: 360p, 480p, 720p, 1080p, 1440p, 4K
 - Frame rates: 15, 24, 30, 60, 90, 120 fps, three quality levels
-- Front or back camera, torch, 1× / 2× / 4× zoom
+- Front or back camera, flashlight, 1× / 2× / 4× zoom
 - Mirror, rotate, snapshot, brightness, white balance
 - Colour filters (on the PC): normal, mono, sepia, negative, warm, cool, vivid, vintage
 - Video recording (AVI), live resolution and frame-rate display

@@ -133,7 +133,7 @@ static void apply(int key, int value) {
     } else if (value >= 0 && value < FX_COUNT && key == VM_KEY_FILTER) {
         voice_filter = value;
         save_dword(L"Filter", value);
-    } else if (value >= 0 && value <= VM_MODE_BOTH && key == VM_KEY_MODE) {
+    } else if (value >= 0 && value <= VM_MODE_BOTH && key == VM_KEY_MODE && value != output_mode) {
         output_mode = value;
         save_dword(L"Mode", value);
         InterlockedIncrement(&generation);
