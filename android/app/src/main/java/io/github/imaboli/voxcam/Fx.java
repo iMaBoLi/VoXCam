@@ -27,7 +27,7 @@ final class Fx {
     /** A solid card with a hairline border. */
     static GradientDrawable glass(Context c, float radius) {
         GradientDrawable shape = pill(c, Theme.color(c, R.color.card), radius);
-        shape.setStroke(dp(c, 1), Theme.ink(c, 0x12));
+        shape.setStroke(dp(c, 1), Theme.color(c, R.color.accent) & 0x00FFFFFF | 0x40000000);
         return shape;
     }
 

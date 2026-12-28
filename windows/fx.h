@@ -15,7 +15,8 @@
 
 enum { FX_NONE, FX_DEEP, FX_THIN, FX_CHIPMUNK, FX_MONSTER, FX_ROBOT, FX_RADIO, FX_ECHOES,
        FX_MEGAPHONE, FX_CAVE, FX_ALIEN,
-       FX_HELIUM, FX_GIANT, FX_WATER, FX_TREMOLO, FX_COUNT };
+       FX_HELIUM, FX_GIANT, FX_WATER, FX_TREMOLO,
+       FX_PHONE, FX_WHISPER, FX_RETRO, FX_CHORUS, FX_STADIUM, FX_COUNT };
 
 typedef struct { float b0, b1, b2, a1, a2, z1, z2; } Biquad;
 
@@ -27,6 +28,8 @@ typedef struct {
     Biquad low1, low2, high1, high2;
     int echo_at, filter;
     float carrier;                  /* alien: phase of the ring modulator */
+    float level, kept;              /* whisper: loudness; retro: held sample */
+    unsigned noise, count;
 } Fx;
 
 /* Filters from the Audio EQ Cookbook (R. Bristow-Johnson). */
@@ -154,7 +157,8 @@ static void fx_vocode(Fx *x, float *samples, float ratio, int robot) {
 
 /* n must be a multiple of FX_HOP. */
 static void fx_process(Fx *x, float *samples, int n, int filter) {
-    static const float ratio[FX_COUNT] = { 1, 0.78f, 1.3f, 1.7f, 0.62f, 1, 1, 1, 1, 1, 1, 2.0f, 0.5f, 1, 1 };
+    static const float ratio[FX_COUNT] = { 1, 0.78f, 1.3f, 1.7f, 0.62f, 1, 1, 1, 1, 1, 1, 2.0f, 0.5f, 1, 1,
+                                          1, 1, 1, 1, 1 };
     if (filter < 0 || filter >= FX_COUNT) filter = FX_NONE;
     if (filter != x->filter) fx_reset(x, filter);
     if (filter == FX_NONE) return;
@@ -184,6 +188,31 @@ static void fx_process(Fx *x, float *samples, int n, int filter) {
             x->carrier += 2 * 3.14159265f * 9 / 48000;
             if (x->carrier > 2 * 3.14159265f) x->carrier -= 2 * 3.14159265f;
             s *= 0.6f + 0.4f * sinf(x->carrier);
+        } else if (filter == FX_PHONE) {            /* a narrow telephone line */
+            s = fx_biquad(&x->high2, fx_biquad(&x->high1, s));
+            s = 1.6f * fx_biquad(&x->low2, fx_biquad(&x->low1, s));
+        } else if (filter == FX_WHISPER) {          /* noise shaped by the voice */
+            x->level += (fabsf(s) - x->level) * 0.01f;
+            x->noise = x->noise * 1664525u + 1013904223u;
+            float hiss = (float)(x->noise >> 16) / 32768.0f - 1;
+            s = fx_biquad(&x->high1, hiss * x->level * 2.2f) + s * 0.08f;
+        } else if (filter == FX_RETRO) {            /* an old game console */
+            if (!(x->count++ % 6)) x->kept = roundf(s / 1500) * 1500;
+            s = x->kept;
+        } else if (filter == FX_CHORUS) {           /* a few voices together */
+            x->echo[x->echo_at] = s;
+            x->carrier += 2 * 3.14159265f * 0.8f / 48000;
+            if (x->carrier > 2 * 3.14159265f) x->carrier -= 2 * 3.14159265f;
+            int one = 960 + (int)(240 * sinf(x->carrier)), two = 1440 + (int)(300 * cosf(x->carrier));
+            s = 0.6f * s + 0.35f * x->echo[(x->echo_at + FX_ECHO - one) % FX_ECHO]
+                         + 0.35f * x->echo[(x->echo_at + FX_ECHO - two) % FX_ECHO];
+            x->echo_at = (x->echo_at + 1) % FX_ECHO;
+        } else if (filter == FX_STADIUM) {          /* several far walls */
+            float distant = x->echo[x->echo_at];
+            float near_ = x->echo[(x->echo_at + FX_ECHO / 2) % FX_ECHO];
+            x->echo[x->echo_at] = fx_biquad(&x->low1, s + distant * 0.35f);
+            x->echo_at = (x->echo_at + 1) % FX_ECHO;
+            s = s * 0.75f + distant * 0.45f + near_ * 0.3f;
         } else if (filter == FX_CAVE) {             /* a long, repeating echo */
             float delayed = x->echo[x->echo_at];
             x->echo[x->echo_at] = fx_biquad(&x->low1, s + delayed * 0.65f);

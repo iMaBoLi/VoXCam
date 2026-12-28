@@ -38,7 +38,7 @@ static void test_dsp(void) {
             double v = vowel((f * 480 + i) / 48000.0);
             pcm[i] = (int16_t)((talking ? v : 0) + noise(600));
         }
-        dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST, 0, FX_NONE);
+        dsp_process(&d, pcm, DSP_MAX, DSP_LOUDEST, 0, FX_NONE, 0);
         for (int i = 0; i < 480; i++) {
             if (f >= 300 && talking && abs(pcm[i]) > loudest) loudest = abs(pcm[i]);
             if (f >= 300 && f % 80 >= 75) { gap_energy += (double)pcm[i] * pcm[i]; gap_samples++; }
@@ -64,7 +64,7 @@ static void test_ambient(void) {
             double v = vowel((f * 480 + i) / 48000.0);
             pcm[i] = (int16_t)((talking ? v * volume : 0) + noise(20));
         }
-        dsp_process(&d, pcm, DSP_NORMAL, DSP_LOUDEST, 1, FX_NONE);
+        dsp_process(&d, pcm, DSP_NORMAL, DSP_LOUDEST, 1, FX_NONE, 0);
         for (int i = 0; i < 480; i++) {
             double e = (double)pcm[i] * pcm[i];
             assert(abs(pcm[i]) <= 32000);

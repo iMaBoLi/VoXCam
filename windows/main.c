@@ -386,7 +386,7 @@ static void play(int sink, const wchar_t *id, int follow, LONG my_generation) {
             jb_pop(&jitter[sink], (int16_t *)buf, (int)n);
             LeaveCriticalSection(&lock);
             IAudioRenderClient_ReleaseBuffer(render, n, 0);
-            if (follow && GetTickCount() - checked > 2000) {
+            if (follow && GetTickCount() - checked > 5000) {
                 wchar_t now[128];
                 default_speakers(now);
                 checked = GetTickCount();
@@ -535,7 +535,8 @@ static void handle(const Peer *from, const uint8_t *p, int len) {
     int16_t samples[VM_SAMPLES];
     int max = 0;
     memcpy(samples, p + VM_HEADER, sizeof samples);
-    dsp_process(&dsp, samples, noise_level, boost_level, ambient, voice_filter);
+    dsp_process(&dsp, samples, noise_level, boost_level, ambient, voice_filter,
+                    output_mode != VM_MODE_MIC);
     static const float gains[] = { 0.5f, 1, 1.5f, 2 };
     float gain = gains[extra[VM_KEY_GAIN]];
     for (int i = 0; gain != 1 && i < VM_SAMPLES; i++) {

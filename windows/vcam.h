@@ -12,6 +12,7 @@ typedef struct {
     uint8_t data[1];
 } VcamShared;
 
+static volatile DWORD dshow_read, mf_read;    /* when each camera was last read */
 static HANDLE vcam_mutex, vcam_want, vcam_sent, vcam_map;
 static VcamShared *vcam;
 
@@ -78,16 +79,13 @@ static int vcam_open_mf(void) {
 
 /* True while an app is reading either camera. */
 static int vcam_wanted(int *front) {
-    static DWORD last;
-    static int seen;
     DWORD now = GetTickCount();
-    if ((vcam_open() && WaitForSingleObject(vcam_want, 0) == WAIT_OBJECT_0) ||
-        (vcam_open_mf() && now - mf_frame->wanted < 2000)) {
-        if (mf_frame && now - mf_frame->wanted < 2000) *front = mf_frame->front != 0;
-        last = now;
-        seen = 1;
+    if (vcam_open() && WaitForSingleObject(vcam_want, 0) == WAIT_OBJECT_0) dshow_read = now | 1;
+    if (vcam_open_mf() && now - mf_frame->wanted < 2000) {
+        *front = mf_frame->front != 0;
+        mf_read = now | 1;
     }
-    return seen && now - last < 2000;
+    return (dshow_read && now - dshow_read < 2000) || (mf_read && now - mf_read < 2000);
 }
 
 static void vcam_send_mf(const uint32_t *pixels, int w, int h) {
@@ -101,8 +99,10 @@ static void vcam_send_mf(const uint32_t *pixels, int w, int h) {
 
 /* pixels: top-down BGRX. */
 static void vcam_send(const uint32_t *pixels, int w, int h) {
-    vcam_send_dshow(pixels, w, h);
-    vcam_send_mf(pixels, w, h);
+    /* nothing is converted or copied for a camera nobody has open */
+    DWORD now = GetTickCount();
+    if (dshow_read && now - dshow_read < 2000) vcam_send_dshow(pixels, w, h);
+    if (mf_read && now - mf_read < 2000) vcam_send_mf(pixels, w, h);
 }
 
 /* Asks Windows 11 to show the camera while this program runs; does nothing on

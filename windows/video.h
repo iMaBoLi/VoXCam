@@ -10,6 +10,7 @@ static volatile LONG mirror, turns, color;     /* chosen on the PC */
 static volatile LONG video_fps;
 static volatile LONG vcam_installed;
 static volatile LONG frames_shown;      /* for the frame rate in the title */
+static volatile LONG camera_read, window_shown;
 
 static const GUID jpeg_encoder =
     { 0x557cf401, 0x1a04, 0x11d3, { 0x9a, 0x73, 0x00, 0x00, 0xf8, 0x1e, 0xf3, 0x2e } };
@@ -111,7 +112,7 @@ static uint32_t *video_decode(const uint8_t *jpeg, int size, int rotation, int *
 #define DECODERS 4
 typedef struct {
     uint8_t *jpeg;
-    int size, rotation;
+    int size, rotation, room;
     HANDLE full, empty, turn;           /* turn: this one may show its picture */
 } Slot;
 static Slot slots[DECODERS];
@@ -169,12 +170,13 @@ static unsigned __stdcall video_thread(void *arg) {
     SOCKET server = (SOCKET)(UINT_PTR)arg;
     int next = 0;
     for (int i = 0; i < DECODERS; i++) {
-        slots[i].jpeg = malloc(VIDEO_MAX);
         slots[i].full = CreateEventW(NULL, FALSE, FALSE, NULL);
         slots[i].empty = CreateEventW(NULL, FALSE, TRUE, NULL);
         slots[i].turn = CreateEventW(NULL, FALSE, i == 0, NULL);
-        if (!slots[i].jpeg) return 0;
-        _beginthreadex(NULL, 0, decode_thread, (void *)(INT_PTR)i, 0, NULL);
+        HANDLE worker = (HANDLE)_beginthreadex(NULL, 0, decode_thread, (void *)(INT_PTR)i, 0, NULL);
+        /* other programs go first */
+        SetThreadPriority(worker, THREAD_PRIORITY_BELOW_NORMAL);
+        CloseHandle(worker);
     }
     for (;;) {
         struct sockaddr_in from;
@@ -194,11 +196,18 @@ static unsigned __stdcall video_thread(void *arg) {
             if (!size || size > VIDEO_MAX) break;
             Slot *slot = &slots[next];
             WaitForSingleObject(slot->empty, INFINITE);
-            if (!read_all(s, slot->jpeg, (int)size)) { SetEvent(slot->empty); break; }
+            if ((int)size > slot->room) {          /* grows to what the frames need */
+                free(slot->jpeg);
+                slot->jpeg = malloc(size + size / 2);
+                slot->room = slot->jpeg ? (int)(size + size / 2) : 0;
+            }
+            if (!slot->jpeg || !read_all(s, slot->jpeg, (int)size)) { SetEvent(slot->empty); break; }
             slot->size = (int)size;
             slot->rotation = head[4] & 3;
             SetEvent(slot->full);
             next = (next + 1) % DECODERS;
+            /* nobody looks at the picture: hold the phone back to a few a second */
+            if (!camera_read && !recording && !window_shown) Sleep(200);
             /* one byte back per frame: the phone never queues more than a few */
             if (send(s, "k", 1, 0) != 1) break;
         }
@@ -233,6 +242,7 @@ static void video_sync(void) {
     static int was_wanted, turned_on, lens = -1;
     int front = -1;             /* -1: the app does not choose a lens */
     int wanted = phone_connected() && vcam_wanted(&front);
+    camera_read = wanted;
     if (!wanted) lens = -1;
     else if (front >= 0 && front != lens) apply(VM_KEY_FACING, lens = front);
     if (wanted && !was_wanted && !extra[VM_KEY_CAMERA]) {

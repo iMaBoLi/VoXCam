@@ -3,11 +3,11 @@
    Left: power, status and mute. Right: tabs of controls described by one table. */
 #define WINDOW_CLASS L"VoXCam"
 #define MENU_CLASS   L"VoXCamMenu"
-#define APP_VERSION  L"v1.0.4"
+#define APP_VERSION  L"v1.0.5"
 #define WM_APP_SHOW  (WM_APP + 1)
 #define WM_APP_TRAY  (WM_APP + 2)
 #define UI_W 860
-#define UI_H 580
+#define UI_H 620
 #define POWER_X 170
 #define POWER_Y 176
 #define WAVES 50
@@ -22,7 +22,7 @@ static int light, accent;
 
 static void palette(void) {
     static const ARGB accents[5][2] = {
-        { 0xFFFF4D6D, 0xFFFFB03A }, { 0xFF3B82F6, 0xFF22D3EE }, { 0xFF10B981, 0xFF84CC16 },
+        { 0xFF3B82F6, 0xFF22D3EE }, { 0xFF2563EB, 0xFF818CF8 }, { 0xFF10B981, 0xFF84CC16 },
         { 0xFF8B5CF6, 0xFFEC4899 }, { 0xFFF97316, 0xFFEAB308 } };
     C_BG = light ? 0xFFF2F3F7 : 0xFF0A0B10;
     C_CARD = light ? 0xFFFFFFFF : 0xFF14161F;
@@ -69,7 +69,8 @@ static const wchar_t *const boost_names[] = { L"Normal", L"Loud", L"Max" };
 static const wchar_t *const filter_names[] = {
     L"Natural", L"Deep", L"Thin", L"Chipmunk", L"Monster", L"Robot", L"Radio", L"Echo",
     L"Megaphone", L"Cave", L"Alien",
-    L"Helium", L"Giant", L"Underwater", L"Tremolo" };
+    L"Helium", L"Giant", L"Underwater", L"Tremolo",
+    L"Telephone", L"Whisper", L"8-bit", L"Chorus", L"Stadium" };
 static const wchar_t *const gain_names[] = { L"50%", L"100%", L"150%", L"200%" };
 static const wchar_t *const facing_names[] = { L"Back", L"Front" };
 static const wchar_t *const zoom_names[] = { L"1×", L"2×", L"4×" };
@@ -82,15 +83,15 @@ static const wchar_t *const color_names[] = {
     L"Normal", L"Mono", L"Sepia", L"Negative", L"Warm", L"Cool", L"Vivid", L"Vintage" };
 static const wchar_t *const record_hint[] = { L"Video only, saved as AVI in Pictures\\VoXCam" };
 static const wchar_t *const off_on[] = { L"Off", L"On" };
-static const wchar_t *const rotate_hint[] = { L"Turn the picture 90°" };
+static const wchar_t *const rotate_hint[] = { L"Turn the picture" };
 static const wchar_t *const snapshot_hint[] = { L"Saved in Pictures\\VoXCam" };
-static const wchar_t *const vcam_hint[] = { L"Installs by itself; click here to try again" };
+static const wchar_t *const vcam_hint[] = { L"Click if apps cannot see VoXCam" };
 static const wchar_t *const link_names[] = { L"Wi-Fi", L"USB cable" };
 static const wchar_t *const startup_hint[] = { L"Runs quietly in the tray" };
 static const wchar_t *const cable_hint[] = { L"The virtual microphone used by calls and chats" };
 
 static const wchar_t *const theme_names[] = { L"Dark", L"Light" };
-static const wchar_t *const accent_names[] = { L"Rose", L"Blue", L"Green", L"Purple", L"Orange" };
+static const wchar_t *const accent_names[] = { L"Blue", L"Royal", L"Green", L"Purple", L"Orange" };
 
 static const Control controls[] = {
     { -1, SEG, UI_LINK, 20, 454, 300, 58, L"CONNECTION", link_names, 2 },     /* on every tab */
@@ -102,7 +103,7 @@ static const Control controls[] = {
     { TAB_AUDIO, SWITCH, VM_KEY_AMBIENT, 340, 286, 500, 52, L"Remove ambient sound",
       (const wchar_t *const[]){ L"Only the voice close to the phone" }, 1 },
     { TAB_AUDIO, SEG, VM_KEY_GAIN, 340, 346, 500, 64, L"MICROPHONE VOLUME", gain_names, 4 },
-    { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 136, L"VOICE FILTER", filter_names, FX_COUNT },
+    { TAB_AUDIO, GRID, VM_KEY_FILTER, 340, 418, 500, 170, L"VOICE FILTER", filter_names, FX_COUNT },
     { TAB_CAMERA, SWITCH, VM_KEY_CAMERA, 340, 70, 500, 52, L"Camera",
       (const wchar_t *const[]){ L"Send video to the “VoXCam” camera" }, 1 },
     { TAB_CAMERA, SEG, VM_KEY_FACING, 340, 130, 246, 64, L"LENS", facing_names, 2 },
@@ -112,15 +113,15 @@ static const Control controls[] = {
     { TAB_CAMERA, SEG, VM_KEY_RES, 340, 274, 500, 64, L"RESOLUTION", res_names, 6 },
     { TAB_CAMERA, SEG, VM_KEY_FPS, 340, 346, 500, 64, L"FRAME RATE  ·  as far as the phone camera can", fps_names, 6 },
     { TAB_CAMERA, SEG, VM_KEY_QUALITY, 340, 418, 500, 64, L"QUALITY", quality_names, 3 },
-    { TAB_IMAGE, BUTTON, UI_ROTATE, 340, 382, 246, 52, L"Rotate", rotate_hint, 1 },
-    { TAB_IMAGE, BUTTON, UI_SNAPSHOT, 594, 382, 246, 52, L"Snapshot", snapshot_hint, 1 },
-    { TAB_CAMERA, BUTTON, UI_VCAM, 340, 490, 500, 52, L"Virtual camera", vcam_hint, 1 },
+    { TAB_IMAGE, BUTTON, UI_ROTATE, 340, 382, 246, 52, L"Rotate 90°", rotate_hint, 1 },
+    { TAB_IMAGE, BUTTON, UI_SNAPSHOT, 594, 382, 246, 52, L"Take photo", snapshot_hint, 1 },
+    { TAB_CAMERA, BUTTON, UI_VCAM, 340, 490, 500, 52, L"Repair virtual camera", vcam_hint, 1 },
     { TAB_IMAGE, SEG, VM_KEY_EXPOSURE, 340, 70, 500, 64, L"BRIGHTNESS", exposure_names, 5 },
     { TAB_IMAGE, SEG, VM_KEY_WB, 340, 142, 500, 64, L"WHITE BALANCE", wb_names, 5 },
     { TAB_IMAGE, GRID, UI_COLOR, 340, 214, 500, 100, L"COLOR FILTER", color_names, 8 },
     { TAB_IMAGE, SWITCH, UI_RECORD, 340, 322, 500, 52, L"Record video", record_hint, 1 },
     { TAB_SETTINGS, SWITCH, UI_STARTUP, 340, 70, 500, 52, L"Start with Windows", startup_hint, 1 },
-    { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Get VB-CABLE", cable_hint, 1 },
+    { TAB_SETTINGS, BUTTON, UI_CABLE, 340, 130, 500, 52, L"Download VB-CABLE", cable_hint, 1 },
     { TAB_SETTINGS, SEG, UI_THEME, 340, 190, 500, 64, L"THEME", theme_names, 2 },
     { TAB_SETTINGS, SEG, UI_ACCENT, 340, 262, 500, 64, L"COLOR", accent_names, 5 },
 };
@@ -134,6 +135,7 @@ enum { HIT_NONE, HIT_POWER, HIT_MUTE, HIT_TAB };
 static HWND window;
 static float scale = 1;
 static int hover, held, tab;
+static float power_on, burst = 1;      /* the power button's transitions */
 static float hovering[HIT_COUNT], pressing[HIT_COUNT];  /* animations, 0..1 */
 static int ripple_id;
 static float ripple_x, ripple_y, ripple_t = 1;
@@ -410,6 +412,8 @@ static void draw_control(GpGraphics *g, int n) {
         line(g, C_MUTED, 1.8f, c->x + c->w - 19, c->y + 18, c->x + c->w - 14, c->y + 13);
     } else {
         row(g, c);
+        if (c->kind == BUTTON) stroke_round(g, alpha(C_ACCENT, 0.55f + 0.45f * hovering[id]), 1.5f,
+                                            c->x + 0.75f, c->y + 0.75f, c->w - 1.5f, c->h - 1.5f, 16);
         float x = c->x + c->w - 62, y = c->y + c->h / 2 - 12;
         if (c->kind == SWITCH) {
             float on = slide_x[n];
@@ -427,27 +431,41 @@ static void draw_control(GpGraphics *g, int n) {
 static void power_button(GpGraphics *g, int on, int live) {
     const float cx = POWER_X, cy = POWER_Y;
     GraphicsState state = begin_button(g, HIT_POWER);
-    GpBrush *ring = gradient(cx - 90, cy - 90, 180);
-    /* a dial of ticks that light up with the voice */
-    for (int i = 0; i < 60; i++) {
-        float a = i * 3.14159265f / 30 + glow_phase * 0.1f;
-        float beat = live ? shown_level * (0.6f + 0.4f * sinf(i * 1.7f + glow_phase * 6)) : 0;
-        float from = 76, to = 82 + beat * 16;
-        ARGB color = !on ? INK(0x22) : muted ? alpha(C_RED, 0.5f)
-                   : mix(C_ACCENT, C_ACCENT2, 0.5f + 0.5f * sinf(a));
-        line(g, color, 2, cx + cosf(a) * from, cy + sinf(a) * from, cx + cosf(a) * to, cy + sinf(a) * to);
+    ARGB tint = muted && on ? C_RED : C_ACCENT, tint2 = muted && on ? C_AMBER : C_ACCENT2;
+    /* rings leaving the button; one slow ring invites a click while off */
+    for (int i = 0; i < (on ? 3 : 1); i++) {
+        float t = fmodf(glow_phase * (on ? 0.22f : 0.12f) + i / 3.0f, 1.0f);
+        arc(g, NULL, alpha(on ? tint : C_MUTED, (1 - t) * 0.55f), 2, cx, cy, 62 + t * 36, 0, 360);
     }
-    fill_circle(g, C_CARD, cx, cy, 68);
-    if (on) {
-        GdipFillEllipse(g, ring, cx - 58, cy - 58, 116, 116);
-    } else {
-        fill_circle(g, C_OFF, cx, cy, 58);
+    /* voice bars */
+    for (int i = 0; live && i < 48; i++) {
+        float a = i * 3.14159265f / 24;
+        float beat = shown_level * (0.5f + 0.5f * sinf(i * 1.9f + glow_phase * 7));
+        line(g, mix(tint, tint2, 0.5f + 0.5f * sinf(a)), 3, cx + cosf(a) * 78, cy + sinf(a) * 78,
+             cx + cosf(a) * (80 + beat * 20), cy + sinf(a) * (80 + beat * 20));
     }
-    GdipDeleteBrush(ring);
+    /* two comets circling the disc */
+    for (int i = 0; on && i < 20; i++) {
+        float from = glow_phase * 90 - i * 7;
+        for (int half = 0; half < 2; half++)
+            arc(g, NULL, alpha(half ? tint2 : tint, (1 - i / 20.0f) * power_on), 4, cx, cy, 70,
+                from + half * 180, 5);
+    }
+    float breathe = on ? 2 * sinf(glow_phase * 2) : 0;
+    fill_circle(g, C_CARD, cx, cy, 64);
+    fill_circle(g, C_OFF, cx, cy, 56);
+    if (power_on > 0.01f) {             /* the color grows out of the middle */
+        GpBrush *disc = gradient(cx - 58, cy - 58, 116);
+        float r = (56 + breathe) * power_on;
+        GdipFillEllipse(g, disc, cx - r, cy - r, r * 2, r * 2);
+        GdipDeleteBrush(disc);
+    }
+    if (burst < 1) arc(g, NULL, alpha(tint2, 1 - burst), 8 * (1 - burst) + 1, cx, cy, 56 + burst * 44, 0, 360);
     fill_circle(g, alpha(INK(0x1C), hovering[HIT_POWER]), cx, cy, 58);
-    ARGB symbol = on ? 0xFFFFFFFF : C_MUTED;
-    arc(g, NULL, symbol, 6, cx, cy + 2, 23, -55, 290);
-    line(g, symbol, 6, cx, cy - 28, cx, cy - 4);
+    ARGB symbol = power_on > 0.5f ? 0xFFFFFFFF : C_MUTED;
+    float pop = 1 + (burst < 1 ? 0.25f * sinf(burst * 3.14159265f) : 0);
+    arc(g, NULL, symbol, 6, cx, cy + 2 * pop, 22 * pop, -55, 290);
+    line(g, symbol, 6, cx, cy - 27 * pop, cx, cy - 4);
     end_button(g, HIT_POWER, 70, state);
 }
 
@@ -513,6 +531,7 @@ static void paint(GpGraphics *g) {
     GraphicsState state = begin_button(g, HIT_MUTE);
     fill_round(g, mix(C_CARD, C_RED, slide_mute), 20, 402, 300, 48, 24);
     fill_round(g, alpha(INK(0x14), hovering[HIT_MUTE]), 20, 402, 300, 48, 24);
+    stroke_round(g, alpha(muted ? C_RED : C_ACCENT, 0.7f), 1.5f, 20.75f, 402.75f, 298.5f, 46.5f, 23);
     text(g, muted ? L"Unmute   (Ctrl+Alt+M)" : L"Mute   (Ctrl+Alt+M)", 14, 1,
          muted ? 0xFF2A0A0A : C_TEXT, 20, 416, 300, 1);
     end_button(g, HIT_MUTE, 24, state);
@@ -870,7 +889,7 @@ static void click(int id) {
         else if (c->key == UI_SNAPSHOT) video_snapshot();
         else if (c->key == UI_VCAM) vcam_begin(window);
         else if (c->key == UI_THEME) { save_dword(L"Light", light = id % 32); apply_theme(window); }
-        else if (c->key == UI_ACCENT) { save_dword(L"Accent", accent = id % 32); apply_theme(window); }
+        else if (c->key == UI_ACCENT) { save_dword(L"Accent2", accent = id % 32); apply_theme(window); }
         else if (c->key == UI_COLOR) save_dword(L"Color", color = id % 32);
         else if (c->key == UI_RECORD) {
             if (recording) {
@@ -907,6 +926,11 @@ static void animate(void) {
     float target = phone_connected() && enabled && !muted ? sqrtf(peak / 32768.0f) : 0;
     approach(&shown_level, target, target > shown_level ? 0.4f : 0.08f);
     glow_phase += 0.035f;
+    static int was_on = -1;
+    if (was_on >= 0 && was_on != (enabled != 0)) burst = 0;
+    was_on = enabled != 0;
+    approach(&power_on, enabled != 0, 0.1f);
+    if (burst < 1) burst += 0.03f;
     for (int id = 0; id < HIT_COUNT; id++) {
         approach(&hovering[id], hover == id, 0.18f);
         approach(&pressing[id], held == id && hover == id, 0.35f);
@@ -968,8 +992,16 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         RegisterHotKey(w, HOTKEY_MUTE, MOD_CONTROL | MOD_ALT | 0x4000 /* no repeat */, 'M');
         SetTimer(w, 1, FRAME_MS, NULL);
         return 0;
-    case WM_TIMER:
-        animate();
+    case WM_TIMER: {
+        /* 30 pictures a second in front, 15 behind other windows, none hidden */
+        int shown = IsWindowVisible(w) && !IsIconic(w);
+        UINT wait = !shown ? 160 : GetForegroundWindow() == w ? 33 : 66;
+        static UINT waiting;
+        if (wait != waiting) SetTimer(w, 1, waiting = wait, NULL);
+        window_shown = shown && tab == TAB_CAMERA;
+        /* everything below counts in steps of FRAME_MS */
+        for (UINT passed = 0; passed < wait; passed += FRAME_MS) {
+        if (shown) animate();
         if (++ticks % 4 == 0) {
             memmove(history, history + 1, (WAVES - 1) * sizeof *history);
             history[WAVES - 1] = shown_level;
@@ -982,8 +1014,10 @@ static LRESULT CALLBACK window_proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
             /* at boot the sound system may not be ready yet; also finds a new cable */
             if (!selected_name[SINK_MIC][0]) auto_select();
         }
-        if (IsWindowVisible(w) && !IsIconic(w)) InvalidateRect(w, NULL, FALSE);
+        }
+        if (shown) InvalidateRect(w, NULL, FALSE);
         return 0;
+    }
     case WM_PAINT:
         buffered_paint(w, paint_window);
         return 0;
@@ -1094,7 +1128,7 @@ static int run_ui(HINSTANCE inst, int show) {
     HWND w = CreateWindowW(WINDOW_CLASS, L"VoXCam", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
                            CW_USEDEFAULT, CW_USEDEFAULT, UI_W, UI_H, NULL, NULL, inst, NULL);
     light = load_dword(L"Light", 0) != 0;
-    accent = load_dword(L"Accent", 0) % 5;
+    accent = load_dword(L"Accent2", 0) % 5;
     apply_theme(w);
     fit(w, (UINT)(scale * 96 + 0.5f));
     ShowWindow(w, show);

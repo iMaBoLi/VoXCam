@@ -7,19 +7,12 @@ import android.graphics.Paint;
 import android.graphics.Shader;
 import android.view.View;
 
-/** The same background as on Windows: near black with a soft, breathing light. */
+/** The same background as on Windows: near black with a soft light; drawn once, to spare the battery. */
 final class Backdrop extends View {
     private final Paint light = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private float phase;
 
     Backdrop(Context context) {
         super(context);
-    }
-
-    /** Called for every animation frame. */
-    void step() {
-        phase += 0.035f;
-        invalidate();
     }
 
     @Override
@@ -32,7 +25,6 @@ final class Backdrop extends View {
     @Override
     protected void onDraw(Canvas c) {
         c.drawColor(Theme.color(getContext(), R.color.bg));
-        light.setAlpha(200 + (int) (55 * Math.sin(phase)));
         c.drawRect(0, 0, getWidth(), getHeight(), light);
     }
 }

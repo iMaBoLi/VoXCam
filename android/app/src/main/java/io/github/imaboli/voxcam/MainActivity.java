@@ -56,7 +56,7 @@ public class MainActivity extends Activity {
             long now = System.currentTimeMillis();
             if (!MicService.running && !prefs.getBoolean("fixed", false) && !prefs.getBoolean("usb", false)
                     && now >= nextSearch) search();
-            handler.postDelayed(this, 33);
+            handler.postDelayed(this, MicService.running ? 33 : 50);
         }
     };
 
@@ -195,7 +195,8 @@ public class MainActivity extends Activity {
         int[] filterNames = {R.string.natural, R.string.deep, R.string.thin, R.string.chipmunk,
                 R.string.monster, R.string.robot, R.string.radio, R.string.echo,
                 R.string.megaphone, R.string.cave, R.string.alien,
-                R.string.helium, R.string.giant, R.string.water, R.string.tremolo};
+                R.string.helium, R.string.giant, R.string.water, R.string.tremolo,
+                R.string.telephone, R.string.whisper, R.string.retro, R.string.chorus, R.string.stadium};
         CharSequence[] filters = new CharSequence[filterNames.length];
         for (int i = 0; i < filterNames.length; i++) filters[i] = getString(filterNames[i]);
         filter = new Segments(this, 4, 40, i -> send(Protocol.KEY_FILTER, i), filters);
@@ -222,7 +223,7 @@ public class MainActivity extends Activity {
         });
         add(settings, auto, 12);
         add(settings, themeChoice(R.string.theme, "light", R.string.dark, R.string.light), 12);
-        add(settings, themeChoice(R.string.color, "accent", R.string.rose, R.string.blue,
+        add(settings, themeChoice(R.string.color, "accent2", R.string.blue, R.string.royal,
                 R.string.green, R.string.purple, R.string.orange), 12);
         Fx.bouncy(mute);
 
@@ -349,7 +350,6 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
-        backdrop.step();
         boolean on = MicService.running;
         Link.State state = MicService.state;
         boolean live = on && state == Link.State.LIVE;
