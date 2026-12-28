@@ -43,7 +43,7 @@ public class MainActivity extends Activity {
 
     private List<Link.Computer> found = Collections.emptyList();
     private boolean visible, searching, searched;
-    private final long settled = SystemClock.elapsedRealtime() + 1200;
+    private final long settled = SystemClock.elapsedRealtime() + 900;
     private long nextSearch;
 
     private final Runnable frame = new Runnable() {
@@ -397,7 +397,7 @@ public class MainActivity extends Activity {
             handler.post(() -> {
                 searching = false;
                 searched = true;
-                nextSearch = visible ? System.currentTimeMillis() + 4000 : 0;
+                nextSearch = visible ? System.currentTimeMillis() + 1500 : 0;
                 found = result;
                 if (result.isEmpty() || MicService.running || prefs.getBoolean("fixed", false)) return;
                 Link.Computer pick = result.get(0);

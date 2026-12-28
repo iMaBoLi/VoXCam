@@ -57,7 +57,7 @@ static int find_adb(wchar_t *path) {
 
 static unsigned __stdcall adb_thread(void *arg) {
     (void)arg;
-    for (;; Sleep(2000)) {
+    for (;; Sleep(1000)) {
         wchar_t adb[MAX_PATH];
         if (phone_connected()) continue;
         if (!find_adb(adb)) { usb_state = 0; continue; }

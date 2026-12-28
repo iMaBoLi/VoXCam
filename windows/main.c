@@ -468,6 +468,9 @@ static void handle(const Peer *from, const uint8_t *p, int len) {
     int active = phone_connected();
     int same = from->addr.sin_addr.s_addr == owner.sin_addr.s_addr &&
                from->addr.sin_port == owner.sin_port;
+    /* the same phone, restarted: take it back at once */
+    if (active && !same && type == VM_HELLO && from->addr.sin_addr.s_addr == owner.sin_addr.s_addr)
+        active = 0;
     if (active && !same) {                     /* one phone at a time */
         if (type == VM_HELLO) reply(from, VM_STATUS, VM_BUSY);
         return;

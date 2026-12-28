@@ -80,7 +80,7 @@ final class Link implements Closeable {
 
     /** Sends what is due and reads replies. Call about every 10 ms. */
     void tick(long now) {
-        if (target != null && now - lastHello >= 500) {
+        if (target != null && now - lastHello >= (lastStatus == 0 || now - lastStatus > 1000 ? 100 : 500)) {
             lastHello = now;
             send(hello, target);
             for (int key = 1; key < wanted.length; key++) {
@@ -88,8 +88,8 @@ final class Link implements Closeable {
             }
         }
         // Nothing heard: the computer is not running yet, or its address changed.
-        boolean lost = lastStatus == 0 || now - lastStatus > 3000;
-        if (!fixed && lost && now - lastSearch >= 1500) {
+        boolean lost = lastStatus == 0 || now - lastStatus > 1500;
+        if (!fixed && lost && now - lastSearch >= 300) {
             lastSearch = now;
             byte[] ask = discoverPacket();
             for (InetAddress a : broadcasts()) send(ask, a);
@@ -207,7 +207,7 @@ final class Link implements Closeable {
 
     private void dial(long now) {
         if (tcp != null && lastStatus != 0 && now - lastStatus > 3000 && now - lastDial > 3000) hangUp();
-        if (tcp != null || now - lastDial < 300) return;
+        if (tcp != null || now - lastDial < 150) return;
         lastDial = now;
         Socket s = new Socket();
         try {
@@ -290,8 +290,8 @@ final class Link implements Closeable {
                     } catch (IOException ignored) {
                     }
                 }
-                long end = System.nanoTime() + 600_000_000L;
-                for (long left = 600; left > 0; left = (end - System.nanoTime()) / 1_000_000) {
+                long end = System.nanoTime() + 400_000_000L;
+                for (long left = 400; left > 0; left = (end - System.nanoTime()) / 1_000_000) {
                     socket.setSoTimeout((int) left);
                     DatagramPacket p = new DatagramPacket(in, in.length);
                     try {
@@ -304,6 +304,8 @@ final class Link implements Closeable {
                     boolean known = false; // one computer may answer on Wi-Fi and on USB
                     for (Computer c : found) known |= c.name.equals(name);
                     if (!known) found.add(new Computer(name, p.getAddress()));
+                    // someone answered: give the others only a moment more
+                    end = Math.min(end, System.nanoTime() + 80_000_000L);
                 }
             }
         } catch (IOException ignored) {
